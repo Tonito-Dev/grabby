@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "godm — Go Download Manager",
+  "version": "1.0.0",
+  "description": "Intercepts browser downloads and sends them to godm.",
+
+  "permissions": [
+    "webRequest",
+    "declarativeNetRequest",
+    "tabs",
+    "cookies",
+    "storage"
+  ],
+
+  "host_permissions": [
+    "<all_urls>",
+    "ws://localhost:9614/*",
+    "http://localhost:9614/*"
+  ],
+
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://youtu.be/*"
+      ],
+      "js": ["content_youtube.js"],
+      "run_at": "document_start"
+    }
+  ],
+
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    }
+  },
+
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png"
+  }
+}
