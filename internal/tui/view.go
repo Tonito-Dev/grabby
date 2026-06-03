@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tonito-Dev/godm/internal/downloader"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/user/godm/internal/downloader"
 )
 
 // ── Styles ────────────────────────────────────────────────────────────────────
@@ -206,7 +206,8 @@ func (m Model) viewHelp() string {
 		Padding(1, 3).
 		Width(50)
 
-	content := lipgloss.JoinVertical(lipgloss.Left,
+	content := lipgloss.JoinVertical(
+		lipgloss.Left,
 		titleStyle.Render("godm — Keyboard Shortcuts"),
 		"",
 		keyRow("a", "Add a URL manually"),
@@ -228,7 +229,8 @@ func (m Model) viewHelp() string {
 }
 
 func keyRow(key, desc string) string {
-	return fmt.Sprintf("  %s  %s",
+	return fmt.Sprintf(
+		"  %s  %s",
 		keyStyle.Render(fmt.Sprintf("%-14s", key)),
 		dimStyle.Render(desc),
 	)
