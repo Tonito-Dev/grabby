@@ -13,15 +13,17 @@ import (
 
 // Item holds all state for a queued download, used by the TUI.
 type Item struct {
-	ID       string
-	URL      string
-	Filename string
-	Total    int64
-	Received int64
-	Speed    float64
-	Status   downloader.Status
-	Error    error
-	AddedAt  time.Time
+	ID                string
+	URL               string
+	Filename          string
+	BrowserDownloadID int
+	Total             int64
+	Received          int64
+	Speed             float64
+	Status            downloader.Status
+	Error             error
+	AddedAt           time.Time
+	completedFired    bool
 }
 
 // ProgressMsg is sent into Bubble Tea when a download progresses.
@@ -48,6 +50,12 @@ type Queue struct {
 
 	// OnEvent is called with Bubble Tea messages to forward to the TUI.
 	OnEvent func(tea.Msg)
+
+	// OnComplete is called once per download when it reaches a terminal state
+	// (Complete or Failed). itemID is the grabby UUID; browserDownloadID is
+	// the chrome.downloads ID (0 if the download was not initiated by the
+	// browser, e.g. added manually from the TUI).
+	OnComplete func(itemID string, browserDownloadID int)
 }
 
 // New creates a new Queue writing files to outputDir.
@@ -61,6 +69,13 @@ func New(outputDir string) *Queue {
 
 // Add enqueues a new download and starts it immediately.
 func (q *Queue) Add(url, filename string, headers map[string]string) string {
+	return q.AddWithBrowser(url, filename, headers, 0)
+}
+
+// AddWithBrowser is like Add but also records the chrome.downloads ID of the
+// originating browser download so the server can tell the extension when
+// grabby is done and the extension's junk file should be deleted.
+func (q *Queue) AddWithBrowser(url, filename string, headers map[string]string, browserDownloadID int) string {
 	id := uuid.New().String()
 
 	if filename == "" {
@@ -68,11 +83,12 @@ func (q *Queue) Add(url, filename string, headers map[string]string) string {
 	}
 
 	item := &Item{
-		ID:       id,
-		URL:      url,
-		Filename: filename,
-		Status:   downloader.StatusPending,
-		AddedAt:  time.Now(),
+		ID:                id,
+		URL:               url,
+		Filename:          filename,
+		BrowserDownloadID: browserDownloadID,
+		Status:            downloader.StatusPending,
+		AddedAt:           time.Now(),
 	}
 
 	dl := downloader.New(id, url, filename, q.outputDir, headers)
@@ -152,6 +168,8 @@ func (q *Queue) Items() []Item {
 func (q *Queue) onProgress(u downloader.ProgressUpdate) {
 	q.mu.Lock()
 	item, ok := q.items[u.ID]
+	var browserID int
+	var shouldFireComplete bool
 	if ok {
 		item.Received = u.Received
 		if u.Total > 0 {
@@ -160,6 +178,12 @@ func (q *Queue) onProgress(u downloader.ProgressUpdate) {
 		item.Speed = u.Speed
 		item.Status = u.Status
 		item.Error = u.Err
+
+		if (u.Status == downloader.StatusComplete || u.Status == downloader.StatusFailed) && !item.completedFired {
+			item.completedFired = true
+			browserID = item.BrowserDownloadID
+			shouldFireComplete = true
+		}
 	}
 	q.mu.Unlock()
 
@@ -172,6 +196,10 @@ func (q *Queue) onProgress(u downloader.ProgressUpdate) {
 			Status:   u.Status,
 			Err:      u.Err,
 		})
+	}
+
+	if shouldFireComplete && q.OnComplete != nil {
+		q.OnComplete(u.ID, browserID)
 	}
 }
 

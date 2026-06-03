@@ -9,7 +9,10 @@
     "declarativeNetRequest",
     "tabs",
     "cookies",
-    "storage"
+    "storage",
+    "downloads",
+    "downloads.intercept",
+    "downloads.ui"
   ],
 
   "host_permissions": [

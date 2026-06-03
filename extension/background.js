@@ -61,11 +61,18 @@ const DOWNLOAD_EXTENSIONS = new Set([
   "torrent",
 ]);
 
-// ── WebSocket connection ──────────────────────────────────────────────────────
+// ── WebSocket connection (with exponential backoff) ──────────────────────────
 
 let ws = null;
 let wsReady = false;
 let pendingMessages = [];
+let reconnectAttempt = 0;
+
+function nextReconnectDelay() {
+  const delays = [1000, 2000, 5000, 10000, 30000];
+  const idx = Math.min(reconnectAttempt, delays.length - 1);
+  return delays[idx];
+}
 
 function connectWS() {
   try {
@@ -74,7 +81,7 @@ function connectWS() {
     ws.onopen = () => {
       console.log("[grabby] Connected to grabby server");
       wsReady = true;
-      // Flush any messages that queued up before connection
+      reconnectAttempt = 0;
       for (const msg of pendingMessages) {
         ws.send(msg);
       }
@@ -82,10 +89,12 @@ function connectWS() {
     };
 
     ws.onclose = () => {
-      console.log("[grabby] Disconnected from grabby server — retrying in 5s");
+      console.log("[grabby] Disconnected from grabby server — retrying");
       wsReady = false;
       ws = null;
-      setTimeout(connectWS, 5000);
+      const delay = nextReconnectDelay();
+      reconnectAttempt++;
+      setTimeout(connectWS, delay);
     };
 
     ws.onerror = (err) => {
@@ -95,12 +104,15 @@ function connectWS() {
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        console.log("[grabby] Server ack:", data);
+        console.log("[grabby] Server msg:", data);
+        handleServerMessage(data);
       } catch (_) {}
     };
   } catch (e) {
     console.warn("[grabby] Could not connect to grabby:", e);
-    setTimeout(connectWS, 5000);
+    const delay = nextReconnectDelay();
+    reconnectAttempt++;
+    setTimeout(connectWS, delay);
   }
 }
 
@@ -114,101 +126,164 @@ function sendToGodm(payload) {
   }
 }
 
-// Start connection when extension loads
+function handleServerMessage(data) {
+  // If the server confirms a download finished, drop the junk file
+  if (data.type === "complete" && data.downloadId != null) {
+    chrome.downloads.remove(data.downloadId, () => {
+      void chrome.runtime.lastError;
+    });
+  }
+}
+
 connectWS();
 
-// ── Request interception ──────────────────────────────────────────────────────
+// ── Dedupe ────────────────────────────────────────────────────────────────────
 
-// Map of requestId -> request details (to correlate request headers with response)
+const recentlyQueued = new Map(); // url -> timestamp ms
+const DEDUPE_TTL_MS = 5000;
+const DEDUPE_MAX = 1024;
+
+function shouldQueue(url) {
+  const now = Date.now();
+  for (const [k, t] of recentlyQueued) {
+    if (now - t > DEDUPE_TTL_MS) recentlyQueued.delete(k);
+  }
+  if (recentlyQueued.has(url)) return false;
+  recentlyQueued.set(url, now);
+  if (recentlyQueued.size > DEDUPE_MAX) {
+    const overflow = recentlyQueued.size - DEDUPE_MAX / 2;
+    const it = recentlyQueued.keys();
+    for (let i = 0; i < overflow; i++) {
+      const k = it.next().value;
+      if (k === undefined) break;
+      recentlyQueued.delete(k);
+    }
+  }
+  return true;
+}
+
+// ── Request interception (webRequest path) ────────────────────────────────────
+
 const pendingRequests = new Map();
+const PENDING_MAX = 1000;
 
-// Capture outgoing request headers (for cookies, auth, etc.)
 chrome.webRequest.onSendHeaders.addListener(
   (details) => {
     pendingRequests.set(details.requestId, {
       url: details.url,
       requestHeaders: details.requestHeaders,
     });
-    // Clean up old entries to avoid memory leak
-    if (pendingRequests.size > 500) {
-      const firstKey = pendingRequests.keys().next().value;
-      pendingRequests.delete(firstKey);
+    if (pendingRequests.size > PENDING_MAX) {
+      const overflow = pendingRequests.size - PENDING_MAX / 2;
+      const it = pendingRequests.keys();
+      for (let i = 0; i < overflow; i++) {
+        const k = it.next().value;
+        if (k === undefined) break;
+        pendingRequests.delete(k);
+      }
     }
   },
   { urls: ["<all_urls>"] },
   ["requestHeaders", "extraHeaders"],
 );
 
-// Intercept responses to detect downloads
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
-    // Only intercept main resource or sub-resource requests (not images/scripts)
-    if (
-      details.type !== "main_frame" &&
-      details.type !== "sub_frame" &&
-      details.type !== "xmlhttprequest" &&
-      details.type !== "other"
-    ) {
-      const contentType =
-        getHeader(details.responseHeaders, "content-type") || "";
-      const contentDisposition =
-        getHeader(details.responseHeaders, "content-disposition") || "";
-      const url = details.url;
+    const contentType =
+      getHeader(details.responseHeaders, "content-type") || "";
+    const contentDisposition =
+      getHeader(details.responseHeaders, "content-disposition") || "";
+    const url = details.url;
 
-      const isAttachment = contentDisposition
-        .toLowerCase()
-        .includes("attachment");
-      const isDownloadMime = DOWNLOAD_MIME_TYPES.has(
-        contentType.split(";")[0].trim().toLowerCase(),
-      );
-      const hasDownloadExt = hasDownloadableExtension(url);
+    const isAttachment = contentDisposition
+      .toLowerCase()
+      .includes("attachment");
+    const isDownloadMime = DOWNLOAD_MIME_TYPES.has(
+      contentType.split(";")[0].trim().toLowerCase(),
+    );
+    const hasDownloadExt = hasDownloadableExtension(url);
 
-      if (isAttachment || isDownloadMime || hasDownloadExt) {
-        const reqInfo = pendingRequests.get(details.requestId) || {};
+    if (!(isAttachment || isDownloadMime || hasDownloadExt)) return;
 
-        // Build headers map from request headers
-        const headers = {};
-        for (const h of reqInfo.requestHeaders || []) {
-          headers[h.name] = h.value;
-        }
-
-        // Extract filename from Content-Disposition or URL
-        const filename = extractFilename(contentDisposition, url);
-
-        sendToGodm({
-          url: details.url,
-          filename,
-          headers,
-          cookies: headers["Cookie"] || "",
-        });
-
-        pendingRequests.delete(details.requestId);
-      }
+    const reqInfo = pendingRequests.get(details.requestId) || {};
+    const headers = {};
+    for (const h of reqInfo.requestHeaders || []) {
+      headers[h.name] = h.value;
     }
+
+    const filename = extractFilename(contentDisposition, url);
+    queueDownload({ url, filename, headers });
+    pendingRequests.delete(details.requestId);
   },
   { urls: ["<all_urls>"] },
-  ["responseHeaders"],
+  ["responseHeaders", "extraHeaders"],
 );
 
-// ── YouTube detection ─────────────────────────────────────────────────────────
+// ── Request interception (downloads API path — the real canceller) ────────────
 
-// Listen for messages from the YouTube content script
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  // Forward to grabby
+  const url = item.finalUrl || item.url;
+  queueDownload({
+    url,
+    filename: item.filename || item.suggestedFilename || "",
+    headers: {},
+    referer: item.referrer,
+    downloadId: item.id,
+  });
+
+  // Rename the in-flight browser download to a hidden junk path so even if the
+  // browser finishes writing, the file won't pollute the user's Downloads dir.
+  const junkName = `.grabby-pending/grabby-${item.id}.part`;
+  suggest({ filename: junkName, conflictAction: "overwrite" });
+});
+
+// When a renamed junk download completes (or fails), delete it.
+chrome.downloads.onChanged.addListener((delta) => {
+  if (delta.state && (delta.state.current === "complete" || delta.state.current === "interrupted")) {
+    chrome.downloads.remove(delta.id, () => {
+      void chrome.runtime.lastError;
+    });
+  }
+});
+
+// ── Queueing ──────────────────────────────────────────────────────────────────
+
+function queueDownload({ url, filename, headers, referer, downloadId }) {
+  if (!url) return;
+  if (!shouldQueue(url)) return;
+
+  const payload = {
+    url,
+    filename: filename || "",
+    headers: headers || {},
+    cookies: (headers && headers["Cookie"]) || "",
+    referer: referer || (headers && headers["Referer"]) || "",
+  };
+  if (downloadId != null) payload.downloadId = downloadId;
+
+  sendToGodm(payload);
+}
+
+// ── YouTube + manual add (popup / content script) ─────────────────────────────
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "grabby_youtube_download") {
-    sendToGodm({
+    queueDownload({
       url: message.url,
       filename: "",
       headers: message.headers || {},
     });
-    sendResponse({ ok: true }); // ✅ add this
+    sendResponse({ ok: true });
   }
   if (message.type === "grabby_manual_add") {
-    sendToGodm({ url: message.url, filename: "", headers: {} });
-    sendResponse({ ok: true }); // ✅ add this
+    queueDownload({ url: message.url, filename: "", headers: {} });
+    sendResponse({ ok: true });
   }
-  return true; // ✅ keeps the message channel open for async response
+  return true;
 });
-// ── Helpers ───────────────────────────────────────────────────────────────────
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
 
 function getHeader(headers, name) {
   if (!headers) return null;
@@ -230,7 +305,6 @@ function hasDownloadableExtension(url) {
 }
 
 function extractFilename(contentDisposition, url) {
-  // Try Content-Disposition header first
   if (contentDisposition) {
     const match = contentDisposition.match(
       /filename\*?=["']?(?:UTF-8'')?([^"';\r\n]+)/i,
@@ -243,13 +317,10 @@ function extractFilename(contentDisposition, url) {
       }
     }
   }
-
-  // Fall back to URL path
   try {
     const path = new URL(url).pathname;
     const name = path.split("/").pop();
     if (name && name.includes(".")) return decodeURIComponent(name);
   } catch (_) {}
-
   return "";
 }
