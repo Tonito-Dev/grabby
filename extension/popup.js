@@ -1,16 +1,18 @@
 // popup.js
 
-const statusDot  = document.getElementById("statusDot");
+const statusDot = document.getElementById("statusDot");
 const statusText = document.getElementById("statusText");
-const urlInput   = document.getElementById("urlInput");
-const addBtn     = document.getElementById("addBtn");
-const feedback   = document.getElementById("feedback");
+const urlInput = document.getElementById("urlInput");
+const addBtn = document.getElementById("addBtn");
+const feedback = document.getElementById("feedback");
 
 // ── Check if grabby server is reachable ─────────────────────────────────────────
 
 async function checkServer() {
   try {
-    const res = await fetch("http://localhost:9614/ping", { cache: "no-store" });
+    const res = await fetch("http://localhost:9614/ping", {
+      cache: "no-store",
+    });
     if (res.ok) {
       statusDot.classList.add("connected");
       statusDot.classList.remove("disconnected");
@@ -59,5 +61,7 @@ urlInput.addEventListener("keydown", (e) => {
 function showFeedback(msg, type) {
   feedback.textContent = msg;
   feedback.style.color = type === "error" ? "#ff4466" : "#00ff88";
-  setTimeout(() => { feedback.textContent = ""; }, 3000);
+  setTimeout(() => {
+    feedback.textContent = "";
+  }, 3000);
 }

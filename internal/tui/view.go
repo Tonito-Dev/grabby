@@ -25,7 +25,7 @@ var (
 				Bold(true)
 
 	filenameStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#e0e0e0"))
+			Foreground(lipgloss.Color("#f0f0f0"))
 
 	speedStyle = lipgloss.NewStyle().
 			Foreground(colorGreen)

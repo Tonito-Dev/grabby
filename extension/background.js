@@ -30,11 +30,34 @@ const DOWNLOAD_MIME_TYPES = new Set([
 
 // File extensions that should always be intercepted
 const DOWNLOAD_EXTENSIONS = new Set([
-  "zip", "rar", "7z", "tar", "gz", "bz2", "xz",
-  "exe", "msi", "deb", "rpm", "apk", "dmg", "iso",
-  "mp4", "mkv", "avi", "mov", "webm", "flv",
-  "mp3", "flac", "wav", "ogg", "aac",
-  "pdf", "epub", "mobi",
+  "zip",
+  "rar",
+  "7z",
+  "tar",
+  "gz",
+  "bz2",
+  "xz",
+  "exe",
+  "msi",
+  "deb",
+  "rpm",
+  "apk",
+  "dmg",
+  "iso",
+  "mp4",
+  "mkv",
+  "avi",
+  "mov",
+  "webm",
+  "flv",
+  "mp3",
+  "flac",
+  "wav",
+  "ogg",
+  "aac",
+  "pdf",
+  "epub",
+  "mobi",
   "torrent",
 ]);
 
@@ -113,22 +136,31 @@ chrome.webRequest.onSendHeaders.addListener(
     }
   },
   { urls: ["<all_urls>"] },
-  ["requestHeaders", "extraHeaders"]
+  ["requestHeaders", "extraHeaders"],
 );
 
 // Intercept responses to detect downloads
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     // Only intercept main resource or sub-resource requests (not images/scripts)
-    if (details.type !== "main_frame" && details.type !== "sub_frame" &&
-        details.type !== "xmlhttprequest" && details.type !== "other") {
-
-      const contentType = getHeader(details.responseHeaders, "content-type") || "";
-      const contentDisposition = getHeader(details.responseHeaders, "content-disposition") || "";
+    if (
+      details.type !== "main_frame" &&
+      details.type !== "sub_frame" &&
+      details.type !== "xmlhttprequest" &&
+      details.type !== "other"
+    ) {
+      const contentType =
+        getHeader(details.responseHeaders, "content-type") || "";
+      const contentDisposition =
+        getHeader(details.responseHeaders, "content-disposition") || "";
       const url = details.url;
 
-      const isAttachment = contentDisposition.toLowerCase().includes("attachment");
-      const isDownloadMime = DOWNLOAD_MIME_TYPES.has(contentType.split(";")[0].trim().toLowerCase());
+      const isAttachment = contentDisposition
+        .toLowerCase()
+        .includes("attachment");
+      const isDownloadMime = DOWNLOAD_MIME_TYPES.has(
+        contentType.split(";")[0].trim().toLowerCase(),
+      );
       const hasDownloadExt = hasDownloadableExtension(url);
 
       if (isAttachment || isDownloadMime || hasDownloadExt) {
@@ -136,7 +168,7 @@ chrome.webRequest.onHeadersReceived.addListener(
 
         // Build headers map from request headers
         const headers = {};
-        for (const h of (reqInfo.requestHeaders || [])) {
+        for (const h of reqInfo.requestHeaders || []) {
           headers[h.name] = h.value;
         }
 
@@ -151,31 +183,31 @@ chrome.webRequest.onHeadersReceived.addListener(
         });
 
         pendingRequests.delete(details.requestId);
-
-        // Cancel the browser's own download
-        return { cancel: true };
       }
     }
   },
   { urls: ["<all_urls>"] },
-  ["responseHeaders", "blocking"]
+  ["responseHeaders"],
 );
 
 // ── YouTube detection ─────────────────────────────────────────────────────────
 
 // Listen for messages from the YouTube content script
-chrome.runtime.onMessage.addListener((message, sender) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "grabby_youtube_download") {
-    console.log("[grabby] YouTube URL intercepted:", message.url);
     sendToGodm({
       url: message.url,
-      filename: "",  // yt-dlp will determine the filename
+      filename: "",
       headers: message.headers || {},
-      cookies: "",
     });
+    sendResponse({ ok: true }); // ✅ add this
   }
+  if (message.type === "grabby_manual_add") {
+    sendToGodm({ url: message.url, filename: "", headers: {} });
+    sendResponse({ ok: true }); // ✅ add this
+  }
+  return true; // ✅ keeps the message channel open for async response
 });
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function getHeader(headers, name) {
@@ -200,7 +232,9 @@ function hasDownloadableExtension(url) {
 function extractFilename(contentDisposition, url) {
   // Try Content-Disposition header first
   if (contentDisposition) {
-    const match = contentDisposition.match(/filename\*?=["']?(?:UTF-8'')?([^"';\r\n]+)/i);
+    const match = contentDisposition.match(
+      /filename\*?=["']?(?:UTF-8'')?([^"';\r\n]+)/i,
+    );
     if (match) {
       try {
         return decodeURIComponent(match[1].trim());
