@@ -6,7 +6,7 @@ const urlInput   = document.getElementById("urlInput");
 const addBtn     = document.getElementById("addBtn");
 const feedback   = document.getElementById("feedback");
 
-// ── Check if godm server is reachable ─────────────────────────────────────────
+// ── Check if grabby server is reachable ─────────────────────────────────────────
 
 async function checkServer() {
   try {
@@ -14,13 +14,13 @@ async function checkServer() {
     if (res.ok) {
       statusDot.classList.add("connected");
       statusDot.classList.remove("disconnected");
-      statusText.textContent = "Connected to godm";
+      statusText.textContent = "Connected to grabby";
       return true;
     }
   } catch (_) {}
   statusDot.classList.add("disconnected");
   statusDot.classList.remove("connected");
-  statusText.textContent = "godm not running — start it in your terminal";
+  statusText.textContent = "grabby not running — start it in your terminal";
   return false;
 }
 
@@ -37,17 +37,17 @@ addBtn.addEventListener("click", async () => {
 
   const alive = await checkServer();
   if (!alive) {
-    showFeedback("godm is not running!", "error");
+    showFeedback("grabby is not running!", "error");
     return;
   }
 
   // Send to background script which has the WebSocket open
-  chrome.runtime.sendMessage({ type: "godm_manual_add", url }, (response) => {
+  chrome.runtime.sendMessage({ type: "grabby_manual_add", url }, (response) => {
     if (response && response.ok) {
-      showFeedback("✓ Added to godm!", "ok");
+      showFeedback("✓ Added to grabby!", "ok");
       urlInput.value = "";
     } else {
-      showFeedback("Failed to send to godm", "error");
+      showFeedback("Failed to send to grabby", "error");
     }
   });
 });

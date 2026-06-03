@@ -1,4 +1,4 @@
-module github.com/Tonito-Dev/godm
+module github.com/Tonito-Dev/grabby
 
 go 1.26.3
 

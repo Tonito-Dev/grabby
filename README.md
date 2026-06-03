@@ -1,4 +1,4 @@
-# godm — Go Download Manager
+# grabby — Go Download Manager
 
 A Linux download manager built with Go + Bubble Tea, inspired by IDM.
 Intercepts browser downloads via a Chrome/Firefox extension and downloads
@@ -36,16 +36,16 @@ sudo apt install ffmpeg
 
 ```bash
 # Clone and enter the project
-cd godm
+cd grabby
 
 # Download dependencies
 go mod tidy
 
 # Build
-go build -o godm ./cmd/main.go
+go build -o grabby ./cmd/main.go
 
 # Run
-./godm
+./grabby
 ```
 
 The TUI starts and the WebSocket server listens on `localhost:9614`.
@@ -87,7 +87,7 @@ The TUI starts and the WebSocket server listens on `localhost:9614`.
 ## Project Structure
 
 ```
-godm/
+grabby/
 ├── cmd/
 │   └── main.go                  # Entry point
 ├── internal/
@@ -124,10 +124,10 @@ Extension (background.js) monitors all HTTP responses
           │
           ├─ Sees Content-Disposition: attachment  ──┐
           ├─ Sees application/octet-stream MIME type ─┤  Cancel browser download
-          ├─ Sees .zip / .mp4 / .exe extension ──────┘  Send URL to godm via WebSocket
+          ├─ Sees .zip / .mp4 / .exe extension ──────┘  Send URL to grabby via WebSocket
           │
           ▼
-godm server (localhost:9614) receives the request
+grabby server (localhost:9614) receives the request
           │
           ▼
 Queue adds the download → goroutine starts

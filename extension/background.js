@@ -1,5 +1,5 @@
-// background.js — godm browser extension service worker
-// Intercepts HTTP downloads and forwards them to the godm WebSocket server.
+// background.js — grabby browser extension service worker
+// Intercepts HTTP downloads and forwards them to the grabby WebSocket server.
 
 const GODM_WS = "ws://localhost:9614/ws";
 const GODM_PING = "http://localhost:9614/ping";
@@ -49,7 +49,7 @@ function connectWS() {
     ws = new WebSocket(GODM_WS);
 
     ws.onopen = () => {
-      console.log("[godm] Connected to godm server");
+      console.log("[grabby] Connected to grabby server");
       wsReady = true;
       // Flush any messages that queued up before connection
       for (const msg of pendingMessages) {
@@ -59,24 +59,24 @@ function connectWS() {
     };
 
     ws.onclose = () => {
-      console.log("[godm] Disconnected from godm server — retrying in 5s");
+      console.log("[grabby] Disconnected from grabby server — retrying in 5s");
       wsReady = false;
       ws = null;
       setTimeout(connectWS, 5000);
     };
 
     ws.onerror = (err) => {
-      console.warn("[godm] WebSocket error:", err);
+      console.warn("[grabby] WebSocket error:", err);
     };
 
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        console.log("[godm] Server ack:", data);
+        console.log("[grabby] Server ack:", data);
       } catch (_) {}
     };
   } catch (e) {
-    console.warn("[godm] Could not connect to godm:", e);
+    console.warn("[grabby] Could not connect to grabby:", e);
     setTimeout(connectWS, 5000);
   }
 }
@@ -165,8 +165,8 @@ chrome.webRequest.onHeadersReceived.addListener(
 
 // Listen for messages from the YouTube content script
 chrome.runtime.onMessage.addListener((message, sender) => {
-  if (message.type === "godm_youtube_download") {
-    console.log("[godm] YouTube URL intercepted:", message.url);
+  if (message.type === "grabby_youtube_download") {
+    console.log("[grabby] YouTube URL intercepted:", message.url);
     sendToGodm({
       url: message.url,
       filename: "",  // yt-dlp will determine the filename

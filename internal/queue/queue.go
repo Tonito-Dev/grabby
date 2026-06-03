@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tonito-Dev/godm/internal/downloader"
+	"github.com/Tonito-Dev/grabby/internal/downloader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/google/uuid"
 )

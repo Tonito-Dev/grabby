@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Tonito-Dev/godm/internal/downloader"
+	"github.com/Tonito-Dev/grabby/internal/downloader"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -76,7 +76,7 @@ func (m Model) viewList() string {
 	var sb strings.Builder
 
 	// Title bar
-	sb.WriteString(titleStyle.Render("⬇  godm — Go Download Manager"))
+	sb.WriteString(titleStyle.Render("⬇  grabby — Go Download Manager"))
 	sb.WriteString("\n")
 	sb.WriteString(headerStyle.Render(
 		fmt.Sprintf("  %d download(s)   output: ~/Downloads", len(m.rows)),
@@ -181,7 +181,7 @@ func (m Model) renderStatusBar() string {
 func (m Model) viewAddURL() string {
 	var sb strings.Builder
 
-	sb.WriteString(titleStyle.Render("⬇  godm — Add Download"))
+	sb.WriteString(titleStyle.Render("⬇  grabby — Add Download"))
 	sb.WriteString("\n\n")
 
 	content := "Paste a URL to download:\n\n" + m.urlInput.View()
@@ -208,7 +208,7 @@ func (m Model) viewHelp() string {
 
 	content := lipgloss.JoinVertical(
 		lipgloss.Left,
-		titleStyle.Render("godm — Keyboard Shortcuts"),
+		titleStyle.Render("grabby — Keyboard Shortcuts"),
 		"",
 		keyRow("a", "Add a URL manually"),
 		keyRow("j / ↓", "Move selection down"),

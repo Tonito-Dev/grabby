@@ -5,9 +5,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/Tonito-Dev/godm/internal/queue"
-	"github.com/Tonito-Dev/godm/internal/server"
-	"github.com/Tonito-Dev/godm/internal/tui"
+	"github.com/Tonito-Dev/grabby/internal/queue"
+	"github.com/Tonito-Dev/grabby/internal/server"
+	"github.com/Tonito-Dev/grabby/internal/tui"
 	tea "github.com/charmbracelet/bubbletea"
 )
 

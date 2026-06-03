@@ -4,8 +4,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Tonito-Dev/godm/internal/downloader"
-	"github.com/Tonito-Dev/godm/internal/queue"
+	"github.com/Tonito-Dev/grabby/internal/downloader"
+	"github.com/Tonito-Dev/grabby/internal/queue"
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"

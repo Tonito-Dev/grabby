@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "godm — Go Download Manager",
+  "name": "grabby — Go Download Manager",
   "version": "1.0.0",
-  "description": "Intercepts browser downloads and sends them to godm.",
+  "description": "Intercepts browser downloads and sends them to grabby for faster downloading speed.",
 
   "permissions": [
     "webRequest",
@@ -25,10 +25,7 @@
 
   "content_scripts": [
     {
-      "matches": [
-        "https://www.youtube.com/*",
-        "https://youtu.be/*"
-      ],
+      "matches": ["https://www.youtube.com/*", "https://youtu.be/*"],
       "js": ["content_youtube.js"],
       "run_at": "document_start"
     }

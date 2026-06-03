@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"github.com/Tonito-Dev/godm/internal/queue"
+	"github.com/Tonito-Dev/grabby/internal/queue"
 	tea "github.com/charmbracelet/bubbletea"
 )
 

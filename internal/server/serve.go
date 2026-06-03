@@ -6,7 +6,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/Tonito-Dev/godm/internal/queue"
+	"github.com/Tonito-Dev/grabby/internal/queue"
 	"github.com/gorilla/websocket"
 )
 
@@ -78,9 +78,9 @@ func Start(addr string, q *queue.Queue) error {
 	// Health check endpoint
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		fmt.Fprintln(w, `{"status":"ok","app":"godm"}`)
+		fmt.Fprintln(w, `{"status":"ok","app":"grabby"}`)
 	})
 
-	log.Printf("godm server listening on %s", addr)
+	log.Printf("grabby server listening on %s", addr)
 	return http.ListenAndServe(addr, mux)
 }

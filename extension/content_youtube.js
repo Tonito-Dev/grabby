@@ -1,12 +1,12 @@
 // content_youtube.js — injected into YouTube pages
-// Detects when the user is watching a video and shows the godm download button.
+// Detects when the user is watching a video and shows the grabby download button.
 
 (function () {
   "use strict";
 
   // Avoid double-injection
-  if (window.__godmInjected) return;
-  window.__godmInjected = true;
+  if (window.__grabbyInjected) return;
+  window.__grabbyInjected = true;
 
   let lastURL = "";
   let buttonInjected = false;
@@ -33,16 +33,16 @@
 
   function injectButton() {
     if (buttonInjected) return;
-    if (document.getElementById("godm-btn")) return;
+    if (document.getElementById("grabby-btn")) return;
 
     const container = document.querySelector("#above-the-fold #top-row") ||
                       document.querySelector("#above-the-fold");
     if (!container) return;
 
     const btn = document.createElement("button");
-    btn.id = "godm-btn";
+    btn.id = "grabby-btn";
     btn.textContent = "⬇ Download";
-    btn.title = "Download with godm";
+    btn.title = "Download with grabby";
     Object.assign(btn.style, {
       marginLeft: "12px",
       padding: "8px 16px",
@@ -60,14 +60,14 @@
     btn.addEventListener("click", () => {
       const url = location.href;
       chrome.runtime.sendMessage({
-        type: "godm_youtube_download",
+        type: "grabby_youtube_download",
         url,
         headers: {
           "User-Agent": navigator.userAgent,
           "Referer": url,
         },
       });
-      btn.textContent = "✓ Sent to godm!";
+      btn.textContent = "✓ Sent to grabby!";
       btn.style.background = "#00aa55";
       setTimeout(() => {
         btn.textContent = "⬇ Download";
