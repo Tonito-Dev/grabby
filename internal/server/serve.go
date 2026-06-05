@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/Tonito-Dev/grabby/internal/queue"
 	"github.com/gorilla/websocket"
@@ -98,6 +99,22 @@ func Start(addr string, q *queue.Queue) error {
 
 		h.add(conn)
 		defer h.remove(conn)
+
+		conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		conn.SetPongHandler(func(string) error {
+			conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+			return nil
+		})
+
+		go func() {
+			ticker := time.NewTicker(30 * time.Second)
+			defer ticker.Stop()
+			for range ticker.C {
+				if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second)); err != nil {
+					return
+				}
+			}
+		}()
 
 		for {
 			_, msg, err := conn.ReadMessage()

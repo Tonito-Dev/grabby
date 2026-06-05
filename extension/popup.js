@@ -6,27 +6,24 @@ const urlInput = document.getElementById("urlInput");
 const addBtn = document.getElementById("addBtn");
 const feedback = document.getElementById("feedback");
 
-// ── Check if grabby server is reachable ─────────────────────────────────────────
+// ── Check grabby WebSocket status via background script ───────────────────────
 
-async function checkServer() {
-  try {
-    const res = await fetch("http://localhost:9614/ping", {
-      cache: "no-store",
-    });
-    if (res.ok) {
+function checkServer() {
+  chrome.runtime.sendMessage({ type: "grabby_status" }, (response) => {
+    if (response && response.connected) {
       statusDot.classList.add("connected");
       statusDot.classList.remove("disconnected");
       statusText.textContent = "Connected to grabby";
-      return true;
+    } else {
+      statusDot.classList.add("disconnected");
+      statusDot.classList.remove("connected");
+      statusText.textContent = "grabby not running — start it in your terminal";
     }
-  } catch (_) {}
-  statusDot.classList.add("disconnected");
-  statusDot.classList.remove("connected");
-  statusText.textContent = "grabby not running — start it in your terminal";
-  return false;
+  });
 }
 
 checkServer();
+setInterval(checkServer, 3000);
 
 // ── Add URL manually ──────────────────────────────────────────────────────────
 
@@ -37,13 +34,6 @@ addBtn.addEventListener("click", async () => {
     return;
   }
 
-  const alive = await checkServer();
-  if (!alive) {
-    showFeedback("grabby is not running!", "error");
-    return;
-  }
-
-  // Send to background script which has the WebSocket open
   chrome.runtime.sendMessage({ type: "grabby_manual_add", url }, (response) => {
     if (response && response.ok) {
       showFeedback("✓ Added to grabby!", "ok");
