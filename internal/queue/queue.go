@@ -122,6 +122,20 @@ func (q *Queue) AddWithBrowser(url, filename string, headers map[string]string, 
 	return id
 }
 
+// FindByBrowserDownloadID returns the grabby item ID for an active
+// download that matches the given browser download ID, or "" if none.
+func (q *Queue) FindByBrowserDownloadID(browserID int) string {
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+	for _, item := range q.items {
+		if item.BrowserDownloadID == browserID &&
+			(item.Status == downloader.StatusPending || item.Status == downloader.StatusDownloading) {
+			return item.ID
+		}
+	}
+	return ""
+}
+
 // Pause pauses the download with the given id.
 func (q *Queue) Pause(id string) {
 	q.mu.RLock()

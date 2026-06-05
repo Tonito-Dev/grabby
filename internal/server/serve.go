@@ -150,7 +150,12 @@ func Start(addr string, q *queue.Queue) error {
 
 			var id string
 			if req.DownloadID > 0 {
-				id = q.AddWithBrowser(req.URL, req.Filename, req.Headers, req.DownloadID)
+				if existingID := q.FindByBrowserDownloadID(req.DownloadID); existingID != "" {
+					log.Printf("Duplicate download [%s] skipped (already queued)", existingID[:8])
+					id = existingID
+				} else {
+					id = q.AddWithBrowser(req.URL, req.Filename, req.Headers, req.DownloadID)
+				}
 			} else {
 				id = q.Add(req.URL, req.Filename, req.Headers)
 			}

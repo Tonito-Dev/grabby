@@ -176,6 +176,7 @@ chrome.downloads.onChanged.addListener((delta) => {
 
 function queueDownload({ url, filename, headers, referer, downloadId }) {
   if (!url) return false;
+  if (downloadId != null && interceptedDownloadIds.has(downloadId)) return false;
   if (!shouldQueue(url)) return false;
 
   const payload = {
