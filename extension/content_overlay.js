@@ -3,14 +3,14 @@
 
 (function () {
   "use strict";
-  if (window.__godmOverlayInjected) return;
-  window.__godmOverlayInjected = true;
+  if (window.__grabbyOverlayInjected) return;
+  window.__grabbyOverlayInjected = true;
 
   // ── Styles ──────────────────────────────────────────────────────────────────
 
   const style = document.createElement("style");
   style.textContent = `
-    .godm-btn {
+    .grabby-btn {
       position: absolute;
       top: 10px;
       left: 10px;
@@ -36,26 +36,26 @@
       user-select: none;
     }
 
-    .godm-btn.visible {
+    .grabby-btn.visible {
       opacity: 1;
       transform: translateY(0);
       pointer-events: all;
     }
 
-    .godm-btn:hover {
+    .grabby-btn:hover {
       background: rgba(100, 75, 220, 0.97);
     }
 
-    .godm-btn.success {
+    .grabby-btn.success {
       background: rgba(0, 170, 85, 0.95);
     }
 
-    .godm-btn.error {
+    .grabby-btn.error {
       background: rgba(255, 60, 80, 0.95);
     }
 
     /* Wrapper we place around the media element */
-    .godm-wrapper {
+    .grabby-wrapper {
       position: relative;
       display: inline-block;
       line-height: 0;
@@ -112,13 +112,13 @@
   function wrapAnchor(el) {
     if (wrapped.has(el)) return;
     if (!isDownloadableHref(el.href)) return;
-    if (el.closest(".godm-wrapper")) return;
+    if (el.closest(".grabby-wrapper")) return;
 
     wrapped.add(el);
 
     // Add a small inline icon button next to the link
     const btn = document.createElement("button");
-    btn.className = "godm-btn visible";
+    btn.className = "grabby-btn visible";
     btn.style.position = "relative";
     btn.style.display = "inline-flex";
     btn.style.top = "0";
@@ -126,8 +126,8 @@
     btn.style.fontSize = "11px";
     btn.style.padding = "3px 8px";
     btn.style.verticalAlign = "middle";
-    btn.innerHTML = `⬇ godm`;
-    btn.title = "Download with godm";
+    btn.innerHTML = "⬇ grabby";
+    btn.title = "Download with grabby";
 
     btn.addEventListener("click", (e) => {
       e.preventDefault();
@@ -142,9 +142,9 @@
 
   function createButton(src, type) {
     const btn = document.createElement("button");
-    btn.className = "godm-btn";
+    btn.className = "grabby-btn";
     btn.innerHTML = `⬇ <span>${type === "audio" ? "Download Audio" : "Download Video"}</span>`;
-    btn.title = "Download with godm";
+    btn.title = "Download with grabby";
 
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -178,27 +178,37 @@
     ro.observe(el);
   }
 
-  // ── Send download to godm via background script ──────────────────────────────
+  // ── Send download to grabby via background script ────────────────────────────
 
   function triggerDownload(url, btn) {
     const original = btn.innerHTML;
     btn.innerHTML = "⏳ Sending...";
     btn.classList.add("success");
 
-    chrome.runtime.sendMessage({ type: "godm_manual_add", url }, (response) => {
-      if (chrome.runtime.lastError || !response?.ok) {
-        btn.innerHTML = "✗ godm not running";
-        btn.classList.remove("success");
-        btn.classList.add("error");
-      } else {
-        btn.innerHTML = "✓ Downloading!";
-      }
+    chrome.runtime.sendMessage(
+      {
+        type: "grabby_manual_add",
+        url,
+        headers: {
+          "Referer": location.href,
+          "User-Agent": navigator.userAgent,
+        },
+      },
+      (response) => {
+        if (chrome.runtime.lastError || !response?.ok) {
+          btn.innerHTML = "✗ grabby not running";
+          btn.classList.remove("success");
+          btn.classList.add("error");
+        } else {
+          btn.innerHTML = "✓ Downloading!";
+        }
 
-      setTimeout(() => {
-        btn.innerHTML = original;
-        btn.classList.remove("success", "error");
-      }, 3000);
-    });
+        setTimeout(() => {
+          btn.innerHTML = original;
+          btn.classList.remove("success", "error");
+        }, 3000);
+      }
+    );
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────────

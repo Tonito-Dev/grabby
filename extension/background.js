@@ -1,7 +1,7 @@
 // background.js — grabby browser extension service worker
 // Intercepts user-initiated downloads and forwards them to the grabby WebSocket server.
 
-const GODM_WS = "ws://localhost:9614/ws";
+const GRABBY_WS = "ws://localhost:9614/ws";
 
 // ── WebSocket connection (with exponential backoff + message queue) ──────────
 
@@ -23,7 +23,7 @@ function connectWS() {
   if (ws || reconnectTimer) return;
 
   try {
-    ws = new WebSocket(GODM_WS);
+    ws = new WebSocket(GRABBY_WS);
 
     ws.onopen = () => {
       console.log("[grabby] Connected to grabby server");
@@ -39,16 +39,12 @@ function connectWS() {
       console.log("[grabby] Disconnected from grabby server — retrying");
       wsReady = false;
       ws = null;
-      const delay = nextReconnectDelay();
-      reconnectAttempt++;
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = null;
-        connectWS();
-      }, delay);
+      scheduleReconnect();
     };
 
     ws.onerror = (err) => {
       console.warn("[grabby] WebSocket error:", err);
+      // onerror is always followed by onclose, so reconnection is handled there
     };
 
     ws.onmessage = (event) => {
@@ -58,19 +54,24 @@ function connectWS() {
       } catch (_) {}
     };
   } catch (e) {
-    console.warn("[grabby] Could not connect to grabby:", e);
+    console.warn("[grabby] Could not create WebSocket:", e);
     ws = null;
     wsReady = false;
-    const delay = nextReconnectDelay();
-    reconnectAttempt++;
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      connectWS();
-    }, delay);
+    scheduleReconnect();
   }
 }
 
-function sendToGodm(payload) {
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  const delay = nextReconnectDelay();
+  reconnectAttempt++;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connectWS();
+  }, delay);
+}
+
+function sendToGrabby(payload) {
   const msg = JSON.stringify(payload);
   if (wsReady && ws) {
     ws.send(msg);
@@ -188,7 +189,7 @@ function queueDownload({ url, filename, headers, referer, downloadId }) {
   };
   if (downloadId != null) payload.downloadId = downloadId;
 
-  return sendToGodm(payload);
+  return sendToGrabby(payload);
 }
 
 // ── YouTube + manual add (popup / content script) ─────────────────────────────
@@ -201,16 +202,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       headers: message.headers || {},
     });
     sendResponse({ ok });
+    return false;
   }
   if (message.type === "grabby_manual_add") {
-    const ok = queueDownload({ url: message.url, filename: "", headers: {} });
+    const ok = queueDownload({
+      url: message.url,
+      filename: "",
+      headers: message.headers || {},
+    });
     sendResponse({ ok });
+    return false;
   }
   if (message.type === "grabby_status") {
     sendResponse({ connected: wsReady });
-    return;
+    return false;
   }
-  return true;
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
