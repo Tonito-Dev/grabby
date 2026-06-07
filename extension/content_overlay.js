@@ -190,7 +190,7 @@
         type: "grabby_manual_add",
         url,
         headers: {
-          "Referer": location.href,
+          Referer: location.href,
           "User-Agent": navigator.userAgent,
         },
       },
@@ -207,7 +207,7 @@
           btn.innerHTML = original;
           btn.classList.remove("success", "error");
         }, 3000);
-      }
+      },
     );
   }
 
@@ -240,6 +240,8 @@
     "ogg",
     "aac",
     "zip",
+    "xz",
+    "tar",
     "rar",
     "7z",
     "tar",

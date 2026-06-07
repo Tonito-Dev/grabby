@@ -1,17 +1,63 @@
 // content_youtube.js — injected into YouTube pages
-// Detects when the user is watching a video and shows the grabby download button.
+// Detects when the user is watching a video and shows the grabby download button
+// overlaid on the upper-right corner of the video player.
 
 (function () {
   "use strict";
 
-  // Avoid double-injection
   if (window.__grabbyInjected) return;
   window.__grabbyInjected = true;
 
   let lastURL = "";
   let buttonInjected = false;
 
-  // ── Observe URL changes (YouTube is a SPA) ──────────────────────────────────
+  // ── Inject styles once ─────────────────────────────────────────────────────
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #grabby-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 2147483647;
+      background: rgba(123, 97, 255, 0.92);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: system-ui, sans-serif;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transition: opacity 0.2s ease, background 0.2s ease;
+      pointer-events: none;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    #grabby-btn.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    #grabby-btn:hover {
+      background: rgba(100, 75, 220, 0.97);
+    }
+
+    #grabby-btn.success {
+      background: rgba(0, 170, 85, 0.95) !important;
+      opacity: 1;
+      pointer-events: all;
+    }
+  `;
+  document.head.appendChild(style);
+
+  // ── SPA navigation observer ────────────────────────────────────────────────
 
   const observer = new MutationObserver(() => {
     if (location.href !== lastURL) {
@@ -25,36 +71,37 @@
 
   function onNavigate() {
     if (!isVideoPage()) return;
-    // Wait for YouTube's player controls to render, then inject button
-    waitForElement("#above-the-fold", 8000).then(injectButton).catch(() => {});
+    waitForElement("#movie_player", 8000).then(injectButton).catch(() => {});
   }
 
-  // ── Inject the Download button ──────────────────────────────────────────────
+  // ── Inject button onto the video player ────────────────────────────────────
 
   function injectButton() {
     if (buttonInjected) return;
     if (document.getElementById("grabby-btn")) return;
 
-    const container = document.querySelector("#above-the-fold #top-row") ||
-                      document.querySelector("#above-the-fold");
-    if (!container) return;
+    const player = document.querySelector("#movie_player");
+    if (!player) return;
+
+    // Ensure the player is a positioning context
+    const pos = getComputedStyle(player).position;
+    if (pos === "static") {
+      player.style.position = "relative";
+    }
 
     const btn = document.createElement("button");
     btn.id = "grabby-btn";
     btn.textContent = "⬇ Download";
     btn.title = "Download with grabby";
-    Object.assign(btn.style, {
-      marginLeft: "12px",
-      padding: "8px 16px",
-      background: "#7B61FF",
-      color: "#fff",
-      border: "none",
-      borderRadius: "20px",
-      fontWeight: "bold",
-      fontSize: "14px",
-      cursor: "pointer",
-      verticalAlign: "middle",
-      zIndex: "9999",
+
+    // Show on player hover, hide when cursor leaves
+    player.addEventListener("mouseenter", () => {
+      if (!btn.classList.contains("success")) {
+        btn.classList.add("visible");
+      }
+    });
+    player.addEventListener("mouseleave", () => {
+      btn.classList.remove("visible");
     });
 
     btn.addEventListener("click", () => {
@@ -67,19 +114,20 @@
           "Referer": url,
         },
       });
+
       btn.textContent = "✓ Sent to grabby!";
-      btn.style.background = "#00aa55";
+      btn.classList.add("success");
       setTimeout(() => {
         btn.textContent = "⬇ Download";
-        btn.style.background = "#7B61FF";
+        btn.classList.remove("success");
       }, 3000);
     });
 
-    container.appendChild(btn);
+    player.appendChild(btn);
     buttonInjected = true;
   }
 
-  // ── Helpers ─────────────────────────────────────────────────────────────────
+  // ── Helpers ────────────────────────────────────────────────────────────────
 
   function isVideoPage() {
     return location.pathname === "/watch" && location.search.includes("v=");
