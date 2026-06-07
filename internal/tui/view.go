@@ -17,7 +17,7 @@ var (
 			PaddingLeft(2)
 
 	headerStyle = lipgloss.NewStyle().
-			Foreground(colorDim).
+			Foreground(lipgloss.Color("#f5f0f0")).
 			PaddingLeft(2)
 
 	selectedRowStyle = lipgloss.NewStyle().
@@ -31,7 +31,7 @@ var (
 			Foreground(colorGreen)
 
 	dimStyle = lipgloss.NewStyle().
-			Foreground(colorDim)
+			Foreground(lipgloss.Color("#f5f0f0"))
 
 	errorStyle = lipgloss.NewStyle().
 			Foreground(colorRed)
@@ -84,7 +84,7 @@ func (m Model) viewList() string {
 	sb.WriteString("\n\n")
 
 	if len(m.rows) == 0 {
-		sb.WriteString(dimStyle.Render("  No downloads yet.\n"))
+		sb.WriteString(dimStyle.Render("  No downloads yet. "))
 		sb.WriteString(dimStyle.Render("  Press [a] to add a URL, or install the browser extension.\n"))
 	}
 
