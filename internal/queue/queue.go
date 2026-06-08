@@ -86,7 +86,7 @@ func (q *Queue) AddWithBrowser(url, filename string, headers map[string]string, 
 	go func() {
 		var err error
 		if downloader.IsYouTubeURL(url) {
-			err = downloader.YTDownload(id, url, q.outputDir, q.onProgress)
+			err = downloader.YTDownload(dl, q.onProgress)
 		} else {
 			err = dl.Start(q.onProgress)
 		}

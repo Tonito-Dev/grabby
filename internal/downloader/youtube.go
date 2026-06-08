@@ -26,42 +26,82 @@ func IsYouTubeURL(url string) bool {
 }
 
 // YTDownload runs yt-dlp to download a YouTube video,
-// calling onProgress with updates as yt-dlp reports them.
-func YTDownload(id, url, outputDir string, onProgress func(ProgressUpdate)) error {
-	// Check yt-dlp is installed
+// supporting pause (kill + resume) and cancel via the Download struct channels.
+func YTDownload(dl *Download, onProgress func(ProgressUpdate)) error {
 	if _, err := exec.LookPath("yt-dlp"); err != nil {
 		return fmt.Errorf("yt-dlp not found: install with 'pip install yt-dlp'")
 	}
 
-	outTemplate := outputDir + "/%(title)s.%(ext)s"
+	dl.Status = StatusDownloading
+	onProgress(dl.progress())
+
+	for {
+		err := runYtdlp(dl, onProgress)
+		if err == nil {
+			return nil
+		}
+		if err.Error() == "cancelled" {
+			return err
+		}
+		if err.Error() == "paused" {
+			// Wait for resume signal before restarting
+			<-dl.resumeCh
+			dl.Status = StatusDownloading
+			continue
+		}
+		return err
+	}
+}
+
+// runYtdlp starts a single yt-dlp process and blocks until it finishes,
+// is paused, or is cancelled.
+func runYtdlp(dl *Download, onProgress func(ProgressUpdate)) error {
+	outTemplate := dl.OutputDir + "/%(title)s.%(ext)s"
 
 	cmd := exec.Command(
 		"yt-dlp",
-		"--newline",                      // one progress line per update
-		"--progress",                     // show progress
-		"-f", "bestvideo+bestaudio/best", // best quality
+		"--newline",
+		"--progress",
+		"-f", "bestvideo+bestaudio/best",
 		"--merge-output-format", "mp4",
 		"-o", outTemplate,
-		url,
+		dl.URL,
 	)
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
 	}
-	cmd.Stderr = cmd.Stdout // merge stderr
+	cmd.Stderr = cmd.Stdout
 
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 
-	// Parse yt-dlp progress output
-	// Example line: [download]  45.3% of  123.45MiB at  1.23MiB/s ETA 00:30
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.Wait()
+	}()
+
 	progressRe := regexp.MustCompile(`\[download\]\s+([\d.]+)%\s+of\s+([\d.]+)(MiB|GiB|KiB)`)
 
 	scanner := bufio.NewScanner(stdout)
 	for scanner.Scan() {
 		line := scanner.Text()
+
+		select {
+		case <-dl.cancelCh:
+			_ = cmd.Process.Kill()
+			<-done
+			return fmt.Errorf("cancelled")
+		case <-dl.pauseCh:
+			_ = cmd.Process.Kill()
+			<-done
+			dl.Status = StatusPaused
+			onProgress(dl.progress())
+			return fmt.Errorf("paused")
+		default:
+		}
 
 		if m := progressRe.FindStringSubmatch(line); m != nil {
 			pct, _ := strconv.ParseFloat(m[1], 64)
@@ -79,8 +119,9 @@ func YTDownload(id, url, outputDir string, onProgress func(ProgressUpdate)) erro
 			}
 
 			received := int64(float64(totalBytes) * pct / 100)
+			dl.received.Store(received)
 			onProgress(ProgressUpdate{
-				ID:       id,
+				ID:       dl.ID,
 				Received: received,
 				Total:    totalBytes,
 				Status:   StatusDownloading,
@@ -88,12 +129,27 @@ func YTDownload(id, url, outputDir string, onProgress func(ProgressUpdate)) erro
 		}
 	}
 
-	if err := cmd.Wait(); err != nil {
+	// Check for cancel/pause one more time after scanner ends
+	select {
+	case <-dl.cancelCh:
+		_ = cmd.Process.Kill()
+		<-done
+		return fmt.Errorf("cancelled")
+	case <-dl.pauseCh:
+		_ = cmd.Process.Kill()
+		<-done
+		dl.Status = StatusPaused
+		onProgress(dl.progress())
+		return fmt.Errorf("paused")
+	default:
+	}
+
+	if err := <-done; err != nil {
 		return fmt.Errorf("yt-dlp error: %w", err)
 	}
 
 	onProgress(ProgressUpdate{
-		ID:     id,
+		ID:     dl.ID,
 		Status: StatusComplete,
 	})
 	return nil
