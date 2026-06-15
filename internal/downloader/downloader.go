@@ -102,7 +102,11 @@ func (d *Download) Received() int64 { return d.received.Load() }
 func (d *Download) Start(onProgress func(ProgressUpdate)) error {
 	d.Status = StatusDownloading
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{
+		Transport: &http.Transport{
+			ResponseHeaderTimeout: 30 * time.Second,
+		},
+	}
 	req, err := http.NewRequest("HEAD", d.URL, nil)
 	if err != nil {
 		return d.fail(err, onProgress)
