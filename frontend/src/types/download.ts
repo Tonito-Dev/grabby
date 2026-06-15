@@ -10,4 +10,15 @@ export interface DownloadInfo {
   error?: string;
 }
 
-export type ViewState = "list" | "addURL" | "settings";
+export interface HistoryItem {
+  id: string;
+  url: string;
+  filename: string;
+  status: string;
+  totalBytes: number;
+  error?: string;
+  addedAt: number;
+  completedAt: number;
+}
+
+export type ViewFilter = "active" | "history";

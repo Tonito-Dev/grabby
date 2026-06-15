@@ -10,8 +10,16 @@ export function CancelDownload(arg1) {
   return window['go']['main']['App']['CancelDownload'](arg1);
 }
 
+export function ClearHistory() {
+  return window['go']['main']['App']['ClearHistory']();
+}
+
 export function GetDownloads() {
   return window['go']['main']['App']['GetDownloads']();
+}
+
+export function GetHistory() {
+  return window['go']['main']['App']['GetHistory']();
 }
 
 export function GetOutputDir() {
@@ -36,6 +44,14 @@ export function OpenFolder(arg1) {
 
 export function PauseDownload(arg1) {
   return window['go']['main']['App']['PauseDownload'](arg1);
+}
+
+export function Redownload(arg1) {
+  return window['go']['main']['App']['Redownload'](arg1);
+}
+
+export function RemoveFromHistory(arg1) {
+  return window['go']['main']['App']['RemoveFromHistory'](arg1);
 }
 
 export function ResumeDownload(arg1) {

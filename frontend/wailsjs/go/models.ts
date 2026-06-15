@@ -28,6 +28,32 @@ export namespace main {
 	        this.error = source["error"];
 	    }
 	}
+	export class HistoryItem {
+	    id: string;
+	    url: string;
+	    filename: string;
+	    status: string;
+	    totalBytes: number;
+	    error?: string;
+	    addedAt: number;
+	    completedAt: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.url = source["url"];
+	        this.filename = source["filename"];
+	        this.status = source["status"];
+	        this.totalBytes = source["totalBytes"];
+	        this.error = source["error"];
+	        this.addedAt = source["addedAt"];
+	        this.completedAt = source["completedAt"];
+	    }
+	}
 
 }
 

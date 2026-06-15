@@ -422,3 +422,55 @@
   gap: 8px;
   border-top: 1px solid var(--border);
 }
+
+/* View Toggle */
+.view-toggle {
+  display: flex;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+}
+
+.toggle-btn {
+  padding: 6px 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.toggle-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.toggle-active {
+  background: var(--purple);
+  color: white;
+}
+
+.toggle-active:hover {
+  background: #6a52e6;
+  color: white;
+}
+
+/* History Card */
+.history-card {
+  opacity: 0.9;
+}
+
+.history-meta {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+}
+
+.history-size {
+  color: var(--text-secondary);
+}

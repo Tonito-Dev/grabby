@@ -6,7 +6,11 @@ export function AddDownload(arg1:string):Promise<void>;
 
 export function CancelDownload(arg1:string):Promise<void>;
 
+export function ClearHistory():Promise<void>;
+
 export function GetDownloads():Promise<Array<main.DownloadInfo>>;
+
+export function GetHistory():Promise<Array<main.HistoryItem>>;
 
 export function GetOutputDir():Promise<string>;
 
@@ -19,6 +23,10 @@ export function OpenFile(arg1:string):Promise<void>;
 export function OpenFolder(arg1:string):Promise<void>;
 
 export function PauseDownload(arg1:string):Promise<void>;
+
+export function Redownload(arg1:string):Promise<void>;
+
+export function RemoveFromHistory(arg1:string):Promise<void>;
 
 export function ResumeDownload(arg1:string):Promise<void>;
 

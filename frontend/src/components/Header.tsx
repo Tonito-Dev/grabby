@@ -1,12 +1,23 @@
 import React from "react";
+import { ViewFilter } from "../types/download";
 
 interface HeaderProps {
   downloadCount: number;
+  historyCount: number;
   outputDir: string;
+  viewFilter: ViewFilter;
   onAddURL: () => void;
+  onFilterChange: (filter: ViewFilter) => void;
 }
 
-function Header({ downloadCount, outputDir, onAddURL }: HeaderProps) {
+function Header({
+  downloadCount,
+  historyCount,
+  outputDir,
+  viewFilter,
+  onAddURL,
+  onFilterChange,
+}: HeaderProps) {
   return (
     <header className="header">
       <div className="header-top">
@@ -15,14 +26,26 @@ function Header({ downloadCount, outputDir, onAddURL }: HeaderProps) {
           <h1>grabby</h1>
         </div>
         <div className="header-actions">
+          <div className="view-toggle">
+            <button
+              className={`toggle-btn ${viewFilter === "active" ? "toggle-active" : ""}`}
+              onClick={() => onFilterChange("active")}
+            >
+              Active ({downloadCount})
+            </button>
+            <button
+              className={`toggle-btn ${viewFilter === "history" ? "toggle-active" : ""}`}
+              onClick={() => onFilterChange("history")}
+            >
+              History ({historyCount})
+            </button>
+          </div>
           <button className="btn btn-primary" onClick={onAddURL}>
             + Add URL
           </button>
         </div>
       </div>
       <div className="header-info">
-        <span>{downloadCount} download(s)</span>
-        <span className="header-separator">|</span>
         <span className="header-dir">{outputDir}</span>
       </div>
     </header>

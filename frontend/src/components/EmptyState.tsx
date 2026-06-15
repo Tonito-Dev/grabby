@@ -1,6 +1,22 @@
 import React from "react";
 
-function EmptyState() {
+interface EmptyStateProps {
+  view: "active" | "history";
+}
+
+function EmptyState({ view }: EmptyStateProps) {
+  if (view === "history") {
+    return (
+      <div className="empty-state">
+        <div className="empty-state-icon">&#x1F4DC;</div>
+        <h2>No download history</h2>
+        <p>
+          Completed and failed downloads will appear here.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="empty-state">
       <div className="empty-state-icon">&#x2B07;</div>

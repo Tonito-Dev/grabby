@@ -183,3 +183,56 @@ func (a *App) IsYouTubeURL(url string) bool {
 func (a *App) StatusToString(status int) string {
 	return downloader.Status(status).String()
 }
+
+// HistoryItem is the JSON-safe representation of a history entry.
+type HistoryItem struct {
+	ID          string `json:"id"`
+	URL         string `json:"url"`
+	Filename    string `json:"filename"`
+	Status      string `json:"status"`
+	TotalBytes  int64  `json:"totalBytes"`
+	Error       string `json:"error,omitempty"`
+	AddedAt     int64  `json:"addedAt"`
+	CompletedAt int64  `json:"completedAt"`
+}
+
+// GetHistory returns all completed/failed downloads from history.
+func (a *App) GetHistory() ([]HistoryItem, error) {
+	items, err := a.q.History().GetAll()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]HistoryItem, len(items))
+	for i, item := range items {
+		out[i] = HistoryItem{
+			ID:          item.ID,
+			URL:         item.URL,
+			Filename:    item.Filename,
+			Status:      item.Status,
+			TotalBytes:  item.TotalBytes,
+			Error:       item.Error,
+			AddedAt:     item.AddedAt,
+			CompletedAt: item.CompletedAt,
+		}
+	}
+	return out, nil
+}
+
+// RemoveFromHistory removes a single entry from history.
+func (a *App) RemoveFromHistory(id string) error {
+	return a.q.History().Remove(id)
+}
+
+// ClearHistory removes all entries from history.
+func (a *App) ClearHistory() error {
+	return a.q.History().Clear()
+}
+
+// Redownload re-queues a download from its URL.
+func (a *App) Redownload(url string) error {
+	if url == "" {
+		return fmt.Errorf("URL cannot be empty")
+	}
+	a.q.Add(url, "", nil)
+	return nil
+}

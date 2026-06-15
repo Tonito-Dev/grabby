@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Tonito-Dev/grabby/internal/downloader"
+	"github.com/Tonito-Dev/grabby/internal/history"
 	"github.com/google/uuid"
 )
 
@@ -31,6 +32,7 @@ type Queue struct {
 	items     map[string]*Item
 	downloads map[string]*downloader.Download
 	outputDir string
+	history   *history.History
 
 	// OnEvent is called with an event type and data to forward to the UI.
 	// eventType: "added" or "progress"
@@ -41,11 +43,12 @@ type Queue struct {
 }
 
 // New creates a new Queue writing files to outputDir.
-func New(outputDir string) *Queue {
+func New(outputDir string, hist *history.History) *Queue {
 	return &Queue{
 		items:     make(map[string]*Item),
 		downloads: make(map[string]*downloader.Download),
 		outputDir: outputDir,
+		history:   hist,
 	}
 }
 
@@ -158,6 +161,11 @@ func (q *Queue) Items() []Item {
 	return out
 }
 
+// History returns the history store.
+func (q *Queue) History() *history.History {
+	return q.history
+}
+
 // onProgress is called by the downloader goroutines.
 func (q *Queue) onProgress(u downloader.ProgressUpdate) {
 	q.mu.Lock()
@@ -187,6 +195,29 @@ func (q *Queue) onProgress(u downloader.ProgressUpdate) {
 
 	if shouldFireComplete && q.OnComplete != nil {
 		q.OnComplete(u.ID, browserID)
+	}
+
+	// Save completed or failed downloads to history
+	if shouldFireComplete && q.history != nil {
+		q.mu.RLock()
+		item, ok := q.items[u.ID]
+		q.mu.RUnlock()
+		if ok {
+			errStr := ""
+			if item.Error != nil {
+				errStr = item.Error.Error()
+			}
+			q.history.Save(&history.HistoryItem{
+				ID:          item.ID,
+				URL:         item.URL,
+				Filename:    item.Filename,
+				Status:      item.Status.String(),
+				TotalBytes:  item.Total,
+				Error:       errStr,
+				AddedAt:     item.AddedAt.UnixMilli(),
+				CompletedAt: history.NowMillis(),
+			})
+		}
 	}
 }
 
