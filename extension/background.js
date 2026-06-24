@@ -9,7 +9,6 @@ let ws = null;
 let wsReady = false;
 let reconnectAttempt = 0;
 let reconnectTimer = null;
-const pendingMessages = [];
 const interceptedDownloadIds = new Map();
 const cleanedUpIds = new Set();
 
@@ -29,10 +28,6 @@ function connectWS() {
       console.log("[grabby] Connected to grabby server");
       wsReady = true;
       reconnectAttempt = 0;
-      const msgs = pendingMessages.splice(0);
-      for (const msg of msgs) {
-        ws.send(msg);
-      }
     };
 
     ws.onclose = () => {
@@ -78,7 +73,6 @@ function sendToGrabby(payload) {
     return true;
   }
   connectWS();
-  pendingMessages.push(msg);
   return false;
 }
 
@@ -161,14 +155,14 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   }
 
   interceptedDownloadIds.set(item.id, Date.now());
-  const junkName = `.grabby-pending/grabby-${item.id}.part`;
-  suggest({ filename: junkName, conflictAction: "overwrite" });
+  chrome.downloads.cancel(item.id, () => {
+    void chrome.runtime.lastError;
+  });
 });
 
 chrome.downloads.onChanged.addListener((delta) => {
   if (!interceptedDownloadIds.has(delta.id)) return;
   if (delta.state && (delta.state.current === "complete" || delta.state.current === "interrupted")) {
-    cleanJunkFile(delta.id);
     interceptedDownloadIds.delete(delta.id);
   }
 });

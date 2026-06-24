@@ -22,9 +22,8 @@ type DownloadRequest struct {
 	DownloadID int               `json:"downloadId,omitempty"`
 }
 
-// hub keeps track of every connected extension so we can broadcast
-// terminal-state events back to them (used to delete the junk file that
-// chrome.downloads.onDeterminingFilename wrote).
+// hub keeps track of every connected extension so we can broadcast terminal
+// state events back to them.
 type hub struct {
 	mu    sync.Mutex
 	conns map[*websocket.Conn]struct{}
@@ -150,12 +149,7 @@ func Start(addr string, q *queue.Queue) error {
 
 			var id string
 			if req.DownloadID > 0 {
-				if existingID := q.FindByBrowserDownloadID(req.DownloadID); existingID != "" {
-					log.Printf("Duplicate download [%s] skipped (already queued)", existingID[:8])
-					id = existingID
-				} else {
-					id = q.AddWithBrowser(req.URL, req.Filename, req.Headers, req.DownloadID)
-				}
+				id = q.AddWithBrowser(req.URL, req.Filename, req.Headers, req.DownloadID)
 			} else {
 				id = q.Add(req.URL, req.Filename, req.Headers)
 			}

@@ -3,6 +3,7 @@ package queue
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,11 +29,12 @@ type Item struct {
 
 // Queue manages all active and pending downloads.
 type Queue struct {
-	mu        sync.RWMutex
-	items     map[string]*Item
-	downloads map[string]*downloader.Download
-	outputDir string
-	history   *history.History
+	mu          sync.RWMutex
+	items       map[string]*Item
+	downloads   map[string]*downloader.Download
+	activeByURL map[string]string
+	outputDir   string
+	history     *history.History
 
 	// OnEvent is called with an event type and data to forward to the UI.
 	// eventType: "added" or "progress"
@@ -45,10 +47,11 @@ type Queue struct {
 // New creates a new Queue writing files to outputDir.
 func New(outputDir string, hist *history.History) *Queue {
 	return &Queue{
-		items:     make(map[string]*Item),
-		downloads: make(map[string]*downloader.Download),
-		outputDir: outputDir,
-		history:   hist,
+		items:       make(map[string]*Item),
+		downloads:   make(map[string]*downloader.Download),
+		activeByURL: make(map[string]string),
+		outputDir:   outputDir,
+		history:     hist,
 	}
 }
 
@@ -59,12 +62,17 @@ func (q *Queue) Add(url, filename string, headers map[string]string) string {
 
 // AddWithBrowser is like Add but also records the chrome.downloads ID.
 func (q *Queue) AddWithBrowser(url, filename string, headers map[string]string, browserDownloadID int) string {
-	id := uuid.New().String()
+	return q.addWithBrowser(url, filename, headers, browserDownloadID, true)
+}
+
+func (q *Queue) addWithBrowser(url, filename string, headers map[string]string, browserDownloadID int, start bool) string {
+	url = normalizeURL(url)
 
 	if filename == "" {
 		filename = filenameFromURL(url)
 	}
 
+	id := uuid.New().String()
 	item := &Item{
 		ID:                id,
 		URL:               url,
@@ -73,16 +81,31 @@ func (q *Queue) AddWithBrowser(url, filename string, headers map[string]string, 
 		Status:            downloader.StatusPending,
 		AddedAt:           time.Now(),
 	}
-
 	dl := downloader.New(id, url, filename, q.outputDir, headers)
 
 	q.mu.Lock()
+	if existingID := q.activeByURL[url]; existingID != "" {
+		if existing := q.items[existingID]; existing != nil && isActiveStatus(existing.Status) {
+			if browserDownloadID > 0 && existing.BrowserDownloadID == 0 {
+				existing.BrowserDownloadID = browserDownloadID
+			}
+			q.mu.Unlock()
+			return existingID
+		}
+		delete(q.activeByURL, url)
+	}
+
 	q.items[id] = item
 	q.downloads[id] = dl
+	q.activeByURL[url] = id
 	q.mu.Unlock()
 
 	if q.OnEvent != nil {
 		q.OnEvent("added", item)
+	}
+
+	if !start {
+		return id
 	}
 
 	// Start download in goroutine
@@ -112,7 +135,7 @@ func (q *Queue) FindByBrowserDownloadID(browserID int) string {
 	defer q.mu.RUnlock()
 	for _, item := range q.items {
 		if item.BrowserDownloadID == browserID &&
-			(item.Status == downloader.StatusPending || item.Status == downloader.StatusDownloading) {
+			isActiveStatus(item.Status) {
 			return item.ID
 		}
 	}
@@ -185,6 +208,9 @@ func (q *Queue) onProgress(u downloader.ProgressUpdate) {
 			item.completedFired = true
 			browserID = item.BrowserDownloadID
 			shouldFireComplete = true
+			if q.activeByURL[item.URL] == item.ID {
+				delete(q.activeByURL, item.URL)
+			}
 		}
 	}
 	q.mu.Unlock()
@@ -218,6 +244,19 @@ func (q *Queue) onProgress(u downloader.ProgressUpdate) {
 				CompletedAt: history.NowMillis(),
 			})
 		}
+	}
+}
+
+func normalizeURL(url string) string {
+	return strings.TrimSpace(url)
+}
+
+func isActiveStatus(status downloader.Status) bool {
+	switch status {
+	case downloader.StatusPending, downloader.StatusDownloading, downloader.StatusPaused, downloader.StatusMerging:
+		return true
+	default:
+		return false
 	}
 }
 
