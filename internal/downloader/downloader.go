@@ -6,9 +6,16 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+)
+
+const (
+	defaultChunks  = 16
+	copyBufferSize = 256 * 1024
 )
 
 // Status represents the current state of a download.
@@ -79,7 +86,7 @@ func New(id, url, filename, outputDir string, headers map[string]string) *Downlo
 		Filename:  filename,
 		Headers:   headers,
 		OutputDir: outputDir,
-		Chunks:    8,
+		Chunks:    defaultChunks,
 		pauseCh:   make(chan struct{}, 1),
 		resumeCh:  make(chan struct{}, 1),
 		cancelCh:  make(chan struct{}, 1),
@@ -101,10 +108,18 @@ func (d *Download) Received() int64 { return d.received.Load() }
 // Start begins the download, calling onProgress periodically.
 func (d *Download) Start(onProgress func(ProgressUpdate)) error {
 	d.Status = StatusDownloading
+	maxConnections := defaultChunks
+	if d.Chunks > maxConnections {
+		maxConnections = d.Chunks
+	}
 
 	client := &http.Client{
 		Transport: &http.Transport{
 			ResponseHeaderTimeout: 30 * time.Second,
+			IdleConnTimeout:       90 * time.Second,
+			MaxIdleConns:          100,
+			MaxIdleConnsPerHost:   maxConnections,
+			MaxConnsPerHost:       maxConnections + 2,
 		},
 	}
 	req, err := http.NewRequest("HEAD", d.URL, nil)
@@ -123,6 +138,9 @@ func (d *Download) Start(onProgress func(ProgressUpdate)) error {
 
 	d.Total = resp.ContentLength
 	acceptsRanges := resp.Header.Get("Accept-Ranges") == "bytes"
+	if !acceptsRanges {
+		acceptsRanges = d.probeRangeSupport(client)
+	}
 
 	if acceptsRanges && d.Total > 0 && d.Chunks > 1 {
 		err = d.downloadChunked(client, onProgress)
@@ -139,6 +157,44 @@ func (d *Download) Start(onProgress func(ProgressUpdate)) error {
 	return nil
 }
 
+// probeRangeSupport checks for range support when HEAD does not advertise it.
+func (d *Download) probeRangeSupport(client *http.Client) bool {
+	req, err := http.NewRequest("GET", d.URL, nil)
+	if err != nil {
+		return false
+	}
+	for k, v := range d.Headers {
+		req.Header.Set(k, v)
+	}
+	req.Header.Set("Range", "bytes=0-0")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusPartialContent {
+		return false
+	}
+	if total := totalFromContentRange(resp.Header.Get("Content-Range")); total > 0 {
+		d.Total = total
+	}
+	return true
+}
+
+func totalFromContentRange(value string) int64 {
+	_, after, ok := strings.Cut(value, "/")
+	if !ok || after == "*" {
+		return 0
+	}
+	total, err := strconv.ParseInt(after, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return total
+}
+
 // downloadSingle streams the full file in one connection.
 func (d *Download) downloadSingle(client *http.Client, onProgress func(ProgressUpdate)) error {
 	req, _ := http.NewRequest("GET", d.URL, nil)
@@ -151,6 +207,9 @@ func (d *Download) downloadSingle(client *http.Client, onProgress func(ProgressU
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("download failed: HTTP %d", resp.StatusCode)
+	}
 
 	outPath := filepath.Join(d.OutputDir, d.Filename)
 	f, err := os.Create(outPath)
@@ -164,18 +223,19 @@ func (d *Download) downloadSingle(client *http.Client, onProgress func(ProgressU
 
 // downloadChunked fetches the file in parallel byte-range chunks.
 func (d *Download) downloadChunked(client *http.Client, onProgress func(ProgressUpdate)) error {
-	chunkSize := d.Total / int64(d.Chunks)
-	tmpFiles := make([]string, d.Chunks)
-	errs := make([]error, d.Chunks)
+	chunks := d.effectiveChunks()
+	chunkSize := d.Total / int64(chunks)
+	tmpFiles := make([]string, chunks)
+	errs := make([]error, chunks)
 	var wg sync.WaitGroup
 
-	for i := 0; i < d.Chunks; i++ {
+	for i := 0; i < chunks; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
 			start := int64(i) * chunkSize
 			end := start + chunkSize - 1
-			if i == d.Chunks-1 {
+			if i == chunks-1 {
 				end = d.Total - 1
 			}
 			tmpPath := filepath.Join(d.OutputDir, fmt.Sprintf(".%s.part%d", d.ID, i))
@@ -188,6 +248,9 @@ func (d *Download) downloadChunked(client *http.Client, onProgress func(Progress
 
 	for _, err := range errs {
 		if err != nil {
+			for _, tmpFile := range tmpFiles {
+				_ = os.Remove(tmpFile)
+			}
 			return err
 		}
 	}
@@ -195,6 +258,16 @@ func (d *Download) downloadChunked(client *http.Client, onProgress func(Progress
 	d.Status = StatusMerging
 	onProgress(d.progress())
 	return d.mergeChunks(tmpFiles)
+}
+
+func (d *Download) effectiveChunks() int {
+	if d.Total <= 1 {
+		return 1
+	}
+	if int64(d.Chunks) > d.Total {
+		return int(d.Total)
+	}
+	return d.Chunks
 }
 
 // downloadRange fetches a byte range and writes to a temp file.
@@ -210,6 +283,9 @@ func (d *Download) downloadRange(client *http.Client, start, end int64, tmpPath 
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent {
+		return fmt.Errorf("range request failed for bytes %d-%d: HTTP %d", start, end, resp.StatusCode)
+	}
 
 	f, err := os.Create(tmpPath)
 	if err != nil {
@@ -222,7 +298,7 @@ func (d *Download) downloadRange(client *http.Client, start, end int64, tmpPath 
 
 // copyWithProgress reads from src and writes to dst, updating progress.
 func (d *Download) copyWithProgress(src io.Reader, dst io.Writer, onProgress func(ProgressUpdate)) error {
-	buf := make([]byte, 32*1024)
+	buf := make([]byte, copyBufferSize)
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 

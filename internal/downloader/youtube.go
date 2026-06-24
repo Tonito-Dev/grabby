@@ -56,17 +56,7 @@ func YTDownload(dl *Download, onProgress func(ProgressUpdate)) error {
 // runYtdlp starts a single yt-dlp process and blocks until it finishes,
 // is paused, or is cancelled.
 func runYtdlp(dl *Download, onProgress func(ProgressUpdate)) error {
-	outTemplate := dl.OutputDir + "/%(title)s.%(ext)s"
-
-	cmd := exec.Command(
-		"yt-dlp",
-		"--newline",
-		"--progress",
-		"-f", "bestvideo+bestaudio/best",
-		"--merge-output-format", "mp4",
-		"-o", outTemplate,
-		dl.URL,
-	)
+	cmd := exec.Command("yt-dlp", ytdlpArgs(dl)...)
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -153,4 +143,17 @@ func runYtdlp(dl *Download, onProgress func(ProgressUpdate)) error {
 		Status: StatusComplete,
 	})
 	return nil
+}
+
+func ytdlpArgs(dl *Download) []string {
+	outTemplate := dl.OutputDir + "/%(title)s.%(ext)s"
+	return []string{
+		"--newline",
+		"--progress",
+		"--concurrent-fragments", "8",
+		"-f", "bestvideo+bestaudio/best",
+		"--merge-output-format", "mp4",
+		"-o", outTemplate,
+		dl.URL,
+	}
 }
