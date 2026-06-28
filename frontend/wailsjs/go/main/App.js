@@ -46,6 +46,10 @@ export function PauseDownload(arg1) {
   return window['go']['main']['App']['PauseDownload'](arg1);
 }
 
+export function Quit() {
+  return window['go']['main']['App']['Quit']();
+}
+
 export function Redownload(arg1) {
   return window['go']['main']['App']['Redownload'](arg1);
 }
@@ -56,6 +60,10 @@ export function RemoveFromHistory(arg1) {
 
 export function ResumeDownload(arg1) {
   return window['go']['main']['App']['ResumeDownload'](arg1);
+}
+
+export function Show() {
+  return window['go']['main']['App']['Show']();
 }
 
 export function StatusToString(arg1) {

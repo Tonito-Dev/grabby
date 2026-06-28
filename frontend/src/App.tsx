@@ -11,6 +11,7 @@ import {
   GetHistory,
   RemoveFromHistory,
   Redownload,
+  Quit,
 } from "../wailsjs/go/main/App";
 import { EventsOn } from "../wailsjs/runtime/runtime";
 import { DownloadInfo, HistoryItem, ViewFilter } from "./types/download";
@@ -101,6 +102,10 @@ function App() {
     setViewFilter("active");
   }, []);
 
+  const handleQuit = useCallback(async () => {
+    await Quit();
+  }, []);
+
   const activeCount = downloads.filter(
     (d) =>
       d.status !== "Complete" && d.status !== "Failed"
@@ -115,6 +120,7 @@ function App() {
         viewFilter={viewFilter}
         onAddURL={() => setShowAddURL(true)}
         onFilterChange={setViewFilter}
+        onQuit={handleQuit}
       />
 
       {viewFilter === "active" ? (

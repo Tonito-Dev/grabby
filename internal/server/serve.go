@@ -68,7 +68,7 @@ var upgrader = websocket.Upgrader{
 }
 
 // Start launches the WebSocket server on addr (e.g. ":9614").
-func Start(addr string, q *queue.Queue) error {
+func Start(addr string, q *queue.Queue, onDownloadTriggered func()) error {
 	h := newHub()
 
 	// When any download reaches a terminal state, tell every connected
@@ -154,6 +154,10 @@ func Start(addr string, q *queue.Queue) error {
 				id = q.Add(req.URL, req.Filename, req.Headers)
 			}
 			log.Printf("Queued download [%s]: %s", id[:8], req.URL)
+
+			if onDownloadTriggered != nil {
+				onDownloadTriggered()
+			}
 
 			ack, _ := json.Marshal(map[string]string{"status": "queued", "id": id})
 			if err := conn.WriteMessage(websocket.TextMessage, ack); err != nil {

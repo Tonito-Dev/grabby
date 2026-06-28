@@ -8,6 +8,7 @@ interface HeaderProps {
   viewFilter: ViewFilter;
   onAddURL: () => void;
   onFilterChange: (filter: ViewFilter) => void;
+  onQuit: () => void;
 }
 
 function Header({
@@ -17,6 +18,7 @@ function Header({
   viewFilter,
   onAddURL,
   onFilterChange,
+  onQuit,
 }: HeaderProps) {
   return (
     <header className="header">
@@ -42,6 +44,9 @@ function Header({
           </div>
           <button className="btn btn-primary" onClick={onAddURL}>
             + Add URL
+          </button>
+          <button className="btn btn-danger" onClick={onQuit} title="Exit Application completely">
+            Quit
           </button>
         </div>
       </div>

@@ -236,3 +236,19 @@ func (a *App) Redownload(url string) error {
 	a.q.Add(url, "", nil)
 	return nil
 }
+
+// Show brings the application window to the front.
+func (a *App) Show() {
+	if a.ctx != nil {
+		wailsruntime.WindowShow(a.ctx)
+		wailsruntime.WindowUnminimise(a.ctx)
+	}
+}
+
+// Quit exits the application.
+func (a *App) Quit() {
+	if a.ctx != nil {
+		wailsruntime.Quit(a.ctx)
+	}
+}
+

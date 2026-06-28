@@ -24,10 +24,14 @@ export function OpenFolder(arg1:string):Promise<void>;
 
 export function PauseDownload(arg1:string):Promise<void>;
 
+export function Quit():Promise<void>;
+
 export function Redownload(arg1:string):Promise<void>;
 
 export function RemoveFromHistory(arg1:string):Promise<void>;
 
 export function ResumeDownload(arg1:string):Promise<void>;
+
+export function Show():Promise<void>;
 
 export function StatusToString(arg1:number):Promise<string>;
