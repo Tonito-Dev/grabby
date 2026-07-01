@@ -147,11 +147,15 @@ func runYtdlp(dl *Download, onProgress func(ProgressUpdate)) error {
 
 func ytdlpArgs(dl *Download) []string {
 	outTemplate := dl.OutputDir + "/%(title)s.%(ext)s"
+	format := "bestvideo+bestaudio/best"
+	if dl.Format != "" {
+		format = dl.Format
+	}
 	return []string{
 		"--newline",
 		"--progress",
 		"--concurrent-fragments", "8",
-		"-f", "bestvideo+bestaudio/best",
+		"-f", format,
 		"--merge-output-format", "mp4",
 		"-o", outTemplate,
 		dl.URL,

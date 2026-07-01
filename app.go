@@ -81,6 +81,23 @@ func (a *App) AddDownload(url string) error {
 	return nil
 }
 
+// AddDownloadWithFormat adds a new download by URL and selected format.
+func (a *App) AddDownloadWithFormat(url string, format string) error {
+	if url == "" {
+		return fmt.Errorf("URL cannot be empty")
+	}
+	a.q.AddWithFormat(url, "", nil, format)
+	return nil
+}
+
+// GetVideoInfo fetches information about a video URL, including available formats and sizes.
+func (a *App) GetVideoInfo(url string) (*downloader.VideoInfo, error) {
+	if url == "" {
+		return nil, fmt.Errorf("URL cannot be empty")
+	}
+	return downloader.GetVideoInfo(url)
+}
+
 // PauseDownload pauses the download with the given ID.
 func (a *App) PauseDownload(id string) error {
 	a.q.Pause(id)

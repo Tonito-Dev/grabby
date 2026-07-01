@@ -9,8 +9,8 @@ import (
 func TestAddWithBrowserReturnsExistingActiveURL(t *testing.T) {
 	q := New(t.TempDir(), nil)
 
-	firstID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 0, false)
-	secondID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 0, false)
+	firstID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 0, "", false)
+	secondID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 0, "", false)
 
 	if secondID != firstID {
 		t.Fatalf("duplicate active URL returned new ID: got %q, want %q", secondID, firstID)
@@ -23,8 +23,8 @@ func TestAddWithBrowserReturnsExistingActiveURL(t *testing.T) {
 func TestAddWithBrowserAttachesBrowserIDToExistingActiveURL(t *testing.T) {
 	q := New(t.TempDir(), nil)
 
-	id := q.addWithBrowser(" https://example.com/file.zip ", "file.zip", nil, 0, false)
-	duplicateID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 42, false)
+	id := q.addWithBrowser(" https://example.com/file.zip ", "file.zip", nil, 0, "", false)
+	duplicateID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 42, "", false)
 
 	if duplicateID != id {
 		t.Fatalf("duplicate active URL returned new ID: got %q, want %q", duplicateID, id)
@@ -37,13 +37,13 @@ func TestAddWithBrowserAttachesBrowserIDToExistingActiveURL(t *testing.T) {
 func TestAddWithBrowserAllowsReaddAfterTerminalStatus(t *testing.T) {
 	q := New(t.TempDir(), nil)
 
-	firstID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 0, false)
+	firstID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 0, "", false)
 	q.onProgress(downloader.ProgressUpdate{
 		ID:     firstID,
 		Status: downloader.StatusComplete,
 	})
 
-	secondID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 0, false)
+	secondID := q.addWithBrowser("https://example.com/file.zip", "file.zip", nil, 0, "", false)
 	if secondID == firstID {
 		t.Fatalf("terminal URL returned old ID %q, want a new item", secondID)
 	}

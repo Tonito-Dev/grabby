@@ -64,6 +64,7 @@ type Download struct {
 	ID        string
 	URL       string
 	Filename  string
+	Format    string
 	Headers   map[string]string
 	OutputDir string
 	Chunks    int

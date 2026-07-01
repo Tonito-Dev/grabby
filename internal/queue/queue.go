@@ -17,6 +17,7 @@ type Item struct {
 	ID                string
 	URL               string
 	Filename          string
+	Format            string
 	BrowserDownloadID int
 	Total             int64
 	Received          int64
@@ -57,15 +58,25 @@ func New(outputDir string, hist *history.History) *Queue {
 
 // Add enqueues a new download and starts it immediately.
 func (q *Queue) Add(url, filename string, headers map[string]string) string {
-	return q.AddWithBrowser(url, filename, headers, 0)
+	return q.AddWithBrowserAndFormat(url, filename, headers, 0, "", true)
+}
+
+// AddWithFormat enqueues a new download with a specific quality format.
+func (q *Queue) AddWithFormat(url, filename string, headers map[string]string, format string) string {
+	return q.AddWithBrowserAndFormat(url, filename, headers, 0, format, true)
 }
 
 // AddWithBrowser is like Add but also records the chrome.downloads ID.
 func (q *Queue) AddWithBrowser(url, filename string, headers map[string]string, browserDownloadID int) string {
-	return q.addWithBrowser(url, filename, headers, browserDownloadID, true)
+	return q.AddWithBrowserAndFormat(url, filename, headers, browserDownloadID, "", true)
 }
 
-func (q *Queue) addWithBrowser(url, filename string, headers map[string]string, browserDownloadID int, start bool) string {
+// AddWithBrowserAndFormat is like AddWithBrowser but also accepts a specific quality format.
+func (q *Queue) AddWithBrowserAndFormat(url, filename string, headers map[string]string, browserDownloadID int, format string, start bool) string {
+	return q.addWithBrowser(url, filename, headers, browserDownloadID, format, start)
+}
+
+func (q *Queue) addWithBrowser(url, filename string, headers map[string]string, browserDownloadID int, format string, start bool) string {
 	url = normalizeURL(url)
 
 	if filename == "" {
@@ -77,11 +88,13 @@ func (q *Queue) addWithBrowser(url, filename string, headers map[string]string, 
 		ID:                id,
 		URL:               url,
 		Filename:          filename,
+		Format:            format,
 		BrowserDownloadID: browserDownloadID,
 		Status:            downloader.StatusPending,
 		AddedAt:           time.Now(),
 	}
 	dl := downloader.New(id, url, filename, q.outputDir, headers)
+	dl.Format = format
 
 	q.mu.Lock()
 	if existingID := q.activeByURL[url]; existingID != "" {

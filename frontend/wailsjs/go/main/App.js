@@ -6,6 +6,10 @@ export function AddDownload(arg1) {
   return window['go']['main']['App']['AddDownload'](arg1);
 }
 
+export function AddDownloadWithFormat(arg1, arg2) {
+  return window['go']['main']['App']['AddDownloadWithFormat'](arg1, arg2);
+}
+
 export function CancelDownload(arg1) {
   return window['go']['main']['App']['CancelDownload'](arg1);
 }
@@ -28,6 +32,10 @@ export function GetOutputDir() {
 
 export function GetPlatform() {
   return window['go']['main']['App']['GetPlatform']();
+}
+
+export function GetVideoInfo(arg1) {
+  return window['go']['main']['App']['GetVideoInfo'](arg1);
 }
 
 export function IsYouTubeURL(arg1) {

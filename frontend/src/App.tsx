@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import {
   AddDownload,
+  AddDownloadWithFormat,
   GetDownloads,
   PauseDownload,
   ResumeDownload,
@@ -64,8 +65,12 @@ function App() {
     };
   }, []);
 
-  const handleAddURL = useCallback(async (url: string) => {
-    await AddDownload(url);
+  const handleAddURL = useCallback(async (url: string, formatId?: string) => {
+    if (formatId) {
+      await AddDownloadWithFormat(url, formatId);
+    } else {
+      await AddDownload(url);
+    }
     setShowAddURL(false);
   }, []);
 
