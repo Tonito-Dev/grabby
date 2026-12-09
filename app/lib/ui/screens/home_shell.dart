@@ -261,12 +261,12 @@ class _MacTitleBarSpace extends StatelessWidget {
         data: mq.copyWith(padding: mq.padding.copyWith(top: mq.padding.top + _height)),
         child: child,
       ),
-      const Positioned(
+      Positioned(
         left: 0,
         right: 0,
         top: 0,
         height: _height,
-        child: DragToMoveArea(child: SizedBox.expand()),
+        child: DragToMoveArea(child: const SizedBox.expand()),
       ),
     ]);
   }
