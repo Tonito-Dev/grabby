@@ -1,0 +1,544 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActivityIndicator;
+import 'package:flutter/services.dart';
+import 'package:iconsax_plus/iconsax_plus.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../core/platform.dart';
+import '../../models/media_info.dart';
+import '../../services/download_manager.dart';
+import '../../services/media_resolver.dart';
+import '../theme/neu_theme.dart';
+import '../widgets/common.dart';
+import '../widgets/neu.dart';
+
+/// Opens the "New download" flow: a sheet on phones, a dialog on wide screens.
+Future<void> showAddDownload(BuildContext context, DownloadManager manager, {String? url}) {
+  final wide = MediaQuery.sizeOf(context).width >= 760;
+  final body = AddDownloadView(manager: manager, initialUrl: url);
+  if (wide) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
+          child: body,
+        ),
+      ),
+    );
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (context) => ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.9),
+      child: body,
+    ),
+  );
+}
+
+class AddDownloadView extends StatefulWidget {
+  const AddDownloadView({super.key, required this.manager, this.initialUrl});
+
+  final DownloadManager manager;
+  final String? initialUrl;
+
+  @override
+  State<AddDownloadView> createState() => _AddDownloadViewState();
+}
+
+enum _Phase { idle, loading, ready, error }
+
+class _AddDownloadViewState extends State<AddDownloadView> {
+  late final TextEditingController _url = TextEditingController(text: widget.initialUrl ?? '');
+  _Phase _phase = _Phase.idle;
+  MediaInfo? _info;
+  MediaFormat? _selected;
+  String? _error;
+  bool _starting = false;
+  int _request = 0;
+  bool _noYtdlpHint = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if ((widget.initialUrl ?? '').isNotEmpty) _resolve();
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    super.dispose();
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final link = extractUrl(data?.text);
+    if (link == null) {
+      if (mounted) showToast(context, 'No link found on the clipboard');
+      return;
+    }
+    _url.text = link;
+    await _resolve();
+  }
+
+  Future<void> _resolve() async {
+    final link = extractUrl(_url.text) ?? _url.text.trim();
+    if (link.isEmpty) return;
+    FocusScope.of(context).unfocus();
+    final request = ++_request;
+    setState(() {
+      _phase = _Phase.loading;
+      _error = null;
+      _info = null;
+      _selected = null;
+    });
+    try {
+      final info = await widget.manager.resolver.resolve(link);
+      final hint = Platforms.isDesktop &&
+          MediaResolver.isYouTube(link) &&
+          !await widget.manager.resolver.hasYtdlp;
+      if (!mounted || request != _request) return;
+      setState(() {
+        _info = info;
+        _selected = info.formats.firstWhere((f) => f.recommended, orElse: () => info.formats.first);
+        _phase = _Phase.ready;
+        _noYtdlpHint = hint;
+      });
+    } catch (e) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _phase = _Phase.error;
+        _error = _friendly(e);
+      });
+    }
+  }
+
+  String _friendly(Object e) {
+    final s = e.toString();
+    if (e is FormatException) return e.message;
+    if (s.contains('SocketException') || s.contains('Failed host lookup')) {
+      return 'Could not reach the server. Check your connection.';
+    }
+    if (s.contains('VideoUnplayable') || s.contains('unavailable')) {
+      return 'This video is unavailable or private.';
+    }
+    return s.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+  }
+
+  Future<void> _download() async {
+    final info = _info;
+    final format = _selected;
+    if (info == null || format == null || _starting) return;
+    setState(() => _starting = true);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await widget.manager.add(info, format);
+      HapticFeedback.mediumImpact();
+      navigator.pop();
+      messenger?.showSnackBar(SnackBar(content: Text('Downloading "${format.filename}"')));
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _phase = _Phase.error;
+          _error = _friendly(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final neu = context.neu;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const SizedBox(height: 10),
+        const SheetGrabber(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 14, 4),
+          child: Row(children: [
+            Expanded(child: Text('New download', style: theme.textTheme.headlineSmall)),
+            IconButton(
+              tooltip: 'Close',
+              onPressed: () => Navigator.pop(context),
+              icon: Icon(IconsaxPlusBroken.close_circle, color: neu.textTertiary),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
+          child: Row(children: [
+            Expanded(
+              child: NeuTextField(
+                controller: _url,
+                hint: 'Paste a link to a file or video',
+                autofocus: (widget.initialUrl ?? '').isEmpty && Platforms.isDesktop,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => _resolve(),
+                prefix: Icon(IconsaxPlusBroken.link, size: 20, color: neu.accent),
+                suffix: ListenableBuilder(
+                  listenable: _url,
+                  builder: (context, _) => _url.text.isEmpty
+                      ? TextButton.icon(
+                          onPressed: _paste,
+                          icon: Icon(IconsaxPlusBroken.clipboard_text, size: 18, color: neu.accent),
+                          label: Text('Paste', style: TextStyle(color: neu.accent, fontWeight: FontWeight.w600)),
+                        )
+                      : IconButton(
+                          tooltip: 'Clear',
+                          icon: Icon(IconsaxPlusBroken.close_circle, size: 18, color: neu.textTertiary),
+                          onPressed: () {
+                            _url.clear();
+                            setState(() => _phase = _Phase.idle);
+                          },
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            NeuIconButton(
+              icon: IconsaxPlusBroken.search_normal_1,
+              size: 54,
+              accent: true,
+              tooltip: 'Find formats',
+              onPressed: _phase == _Phase.loading ? null : _resolve,
+            ),
+          ]),
+        ),
+        Flexible(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            child: switch (_phase) {
+              _Phase.idle => const _IdleHint(key: ValueKey('idle')),
+              _Phase.loading => const _Loading(key: ValueKey('loading')),
+              _Phase.error => _ErrorCard(key: const ValueKey('error'), message: _error ?? '', onRetry: _resolve),
+              _Phase.ready => _Result(
+                  key: const ValueKey('ready'),
+                  info: _info!,
+                  selected: _selected,
+                  noYtdlpHint: _noYtdlpHint,
+                  onSelect: (f) => setState(() => _selected = f),
+                ),
+            },
+          ),
+        ),
+        if (_phase == _Phase.ready)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            child: NeuButton(
+              accent: true,
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 17),
+              onPressed: _starting ? null : _download,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (_starting)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CupertinoActivityIndicator(color: Colors.white),
+                  )
+                else
+                  const Icon(IconsaxPlusBroken.import_1, size: 20),
+                const SizedBox(width: 10),
+                Text(_selected?.size != null
+                    ? 'Download  ·  ${formatBytes(_selected!.size!)}'
+                    : 'Download'),
+              ]),
+            ),
+          )
+        else
+          const SizedBox(height: 20),
+      ]),
+    );
+  }
+}
+
+class _IdleHint extends StatelessWidget {
+  const _IdleHint({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    final theme = Theme.of(context);
+    Widget chip(IconData icon, String label, Color color) => Column(children: [
+          Neu(
+            radius: 18,
+            depth: 0.8,
+            width: 58,
+            height: 58,
+            child: Icon(icon, color: color, size: 26),
+          ),
+          const SizedBox(height: 8),
+          Text(label, style: theme.textTheme.labelMedium),
+        ]);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 10),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          chip(IconsaxPlusBroken.video_play, 'Videos', const Color(0xFFFF6B6B)),
+          chip(IconsaxPlusBroken.music, 'Music', const Color(0xFFB57BFF)),
+          chip(IconsaxPlusBroken.document_text, 'Files', neu.accentAlt),
+          chip(IconsaxPlusBroken.archive, 'Archives', const Color(0xFFFFB547)),
+        ]),
+        const SizedBox(height: 20),
+        Text(
+          'Paste a link from YouTube, a video site or any direct file. '
+          'Downloads keep running in the background.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
+        ),
+      ]),
+    );
+  }
+}
+
+class _Loading extends StatelessWidget {
+  const _Loading({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const CupertinoActivityIndicator(radius: 14),
+          const SizedBox(height: 14),
+          Text('Looking up the link…', style: Theme.of(context).textTheme.bodyMedium),
+        ]),
+      );
+}
+
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({super.key, required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+      child: Neu(
+        inset: true,
+        radius: 20,
+        padding: const EdgeInsets.all(16),
+        child: Row(children: [
+          IconBadge(icon: IconsaxPlusBroken.danger, color: neu.danger, size: 40),
+          const SizedBox(width: 14),
+          Expanded(child: Text(message, style: Theme.of(context).textTheme.bodyMedium)),
+          TextButton(onPressed: onRetry, child: Text('Retry', style: TextStyle(color: neu.accent))),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Result extends StatelessWidget {
+  const _Result({
+    super.key,
+    required this.info,
+    required this.selected,
+    required this.onSelect,
+    required this.noYtdlpHint,
+  });
+
+  final MediaInfo info;
+  final MediaFormat? selected;
+  final ValueChanged<MediaFormat> onSelect;
+  final bool noYtdlpHint;
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    final theme = Theme.of(context);
+    final videos = info.formats.where((f) => f.type == FormatType.video).toList();
+    final audio = info.formats.where((f) => f.type == FormatType.audio).toList();
+    final files = info.formats.where((f) => f.type == FormatType.file).toList();
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      physics: const BouncingScrollPhysics(),
+      children: [
+        Neu(
+          radius: 24,
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            if (info.thumbnail != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: SizedBox(
+                  width: 124,
+                  height: 70,
+                  child: Stack(fit: StackFit.expand, children: [
+                    Image.network(
+                      info.thumbnail!,
+                      fit: BoxFit.cover,
+                      cacheWidth: (124 * dpr).round(),
+                      errorBuilder: (_, _, _) => Container(color: neu.shadowDark),
+                    ),
+                    if (info.duration != null)
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(formatDuration(info.duration!),
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                  ]),
+                ),
+              )
+            else
+              IconBadge(
+                icon: files.isNotEmpty ? IconsaxPlusBroken.document_download : IconsaxPlusBroken.video_play,
+                color: neu.accent,
+                size: 56,
+              ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(info.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
+                const SizedBox(height: 4),
+                Text(
+                  info.author ?? Uri.tryParse(info.sourceUrl)?.host ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ]),
+            ),
+          ]),
+        ),
+        if (noYtdlpHint) ...[
+          const SizedBox(height: 14),
+          Row(children: [
+            Icon(IconsaxPlusBroken.info_circle, size: 16, color: neu.textTertiary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Install yt-dlp and ffmpeg to unlock 1080p, 4K and more.',
+                  style: theme.textTheme.bodySmall),
+            ),
+          ]),
+        ],
+        if (videos.isNotEmpty) ..._section(context, 'Video', videos, IconsaxPlusBroken.video),
+        if (audio.isNotEmpty) ..._section(context, 'Audio only', audio, IconsaxPlusBroken.music),
+        if (files.isNotEmpty) ..._section(context, 'File', files, IconsaxPlusBroken.document_download),
+      ],
+    );
+  }
+
+  List<Widget> _section(BuildContext context, String title, List<MediaFormat> formats, IconData icon) => [
+        const SizedBox(height: 20),
+        SectionLabel(title),
+        for (final f in formats) ...[
+          _FormatOption(format: f, icon: icon, selected: identical(f, selected), onTap: () => onSelect(f)),
+          const SizedBox(height: 12),
+        ],
+      ];
+}
+
+class _FormatOption extends StatelessWidget {
+  const _FormatOption({
+    required this.format,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final MediaFormat format;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    final theme = Theme.of(context);
+    final color = switch (format.type) {
+      FormatType.video => const Color(0xFFFF6B6B),
+      FormatType.audio => const Color(0xFFB57BFF),
+      FormatType.file => neu.accentAlt,
+    };
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: Neu(
+            key: ValueKey(selected),
+            inset: selected,
+            depth: selected ? 0.8 : 0.7,
+            radius: 18,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(children: [
+              IconBadge(icon: icon, color: color, size: 38),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(
+                      child: Text(format.label,
+                          style: theme.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
+                    ),
+                    if (format.recommended) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          gradient: neu.accentGradient,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text('BEST',
+                            style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.6)),
+                      ),
+                    ],
+                  ]),
+                  if ((format.detail ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(format.detail!, style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ]),
+              ),
+              Text(
+                format.size != null ? formatBytes(format.size!) : '',
+                style: theme.textTheme.labelMedium,
+              ),
+              const SizedBox(width: 10),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: selected ? neu.accentGradient : null,
+                  border: selected ? null : Border.all(color: neu.textTertiary.withValues(alpha: 0.6), width: 1.5),
+                ),
+                child: selected ? const Icon(Icons.check_rounded, size: 15, color: Colors.white) : null,
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
