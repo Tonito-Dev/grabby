@@ -238,7 +238,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(pad, 0, pad, 28),
+              padding: const EdgeInsets.fromLTRB(pad, 0, pad, 130),
               sliver: SliverList.list(children: [
                 if (!searching && folder == null)
                   MobileSection(

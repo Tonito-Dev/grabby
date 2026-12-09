@@ -189,15 +189,44 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     ),
                     Expanded(child: page),
                   ])
-                : page,
+                : Stack(children: [
+                    Positioned.fill(child: page),
+                    // Content fades out under the floating bar.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 130,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                context.neu.background.withValues(alpha: 0),
+                                context.neu.background.withValues(alpha: 0.92),
+                                context.neu.background,
+                              ],
+                              stops: const [0, 0.55, 1],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: _TabBar(
+                        tab: _tab,
+                        manager: m,
+                        onTab: (i) => setState(() => _tab = i),
+                        onAdd: () => showAddDownload(context, m),
+                      ),
+                    ),
+                  ]),
           ),
-          bottomNavigationBar: wide
-              ? null
-              : _TabBar(
-                  tab: _tab,
-                  manager: m,
-                  onTab: (i) => setState(() => _tab = i),
-                ),
         ),
       ),
     );
@@ -448,11 +477,12 @@ class _SpeedFooter extends StatelessWidget {
 
 /// Floating phone tab bar with a raised download button in the middle.
 class _TabBar extends StatelessWidget {
-  const _TabBar({required this.tab, required this.manager, required this.onTab});
+  const _TabBar({required this.tab, required this.manager, required this.onTab, required this.onAdd});
 
   final int tab;
   final DownloadManager manager;
   final ValueChanged<int> onTab;
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -460,73 +490,69 @@ class _TabBar extends StatelessWidget {
     final bottom = MediaQuery.paddingOf(context).bottom;
     Widget item(int i) {
       final selected = tab == i;
-      final color = selected ? neu.accent : neu.textTertiary;
       return Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: _tabs[i].$2,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              if (!selected) HapticFeedback.selectionClick();
-              onTab(i);
-            },
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Stack(clipBehavior: Clip.none, children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: selected ? neu.accent.withValues(alpha: 0.12) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(_tabs[i].$1, size: 23, color: color),
-                ),
-                if (i == 0)
-                  Positioned(
-                    right: 12,
-                    top: 1,
-                    child: ValueListenableBuilder<TransferStats>(
-                      valueListenable: manager.stats,
-                      builder: (context, s, _) => s.active == 0
-                          ? const SizedBox.shrink()
-                          : Container(
-                              width: 9,
-                              height: 9,
-                              decoration: BoxDecoration(
-                                color: neu.accent,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: neu.background, width: 1.5),
-                              ),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (!selected) HapticFeedback.selectionClick();
+            onTab(i);
+          },
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Stack(clipBehavior: Clip.none, children: [
+              Icon(_tabs[i].$1, size: 24, color: selected ? neu.accent : neu.textTertiary),
+              if (i == 0)
+                Positioned(
+                  right: -6,
+                  top: -4,
+                  child: ValueListenableBuilder<TransferStats>(
+                    valueListenable: manager.stats,
+                    builder: (context, s, _) => s.active == 0
+                        ? const SizedBox.shrink()
+                        : Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              gradient: neu.accentGradient,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: neu.surface, width: 1.5),
                             ),
-                    ),
+                          ),
                   ),
-              ]),
-              const SizedBox(height: 4),
-              Text(_tabs[i].$2,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: color,
-                  )),
+                ),
             ]),
-          ),
+            const SizedBox(height: 5),
+            Text(_tabs[i].$2,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? neu.accent : neu.textTertiary,
+                )),
+          ]),
         ),
       );
     }
 
-    // A flat bar under the content (it never covers the list), separated by
-    // a hairline, like the system tab bars on iOS and Android.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: neu.background,
-        border: Border(top: BorderSide(color: neu.shadowDark.withValues(alpha: neu.isDark ? 0.9 : 0.6), width: 0.6)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.only(bottom: bottom > 0 ? bottom - 8 : 6, top: 8),
-        child: SizedBox(height: 56, child: Row(children: [item(0), item(1), item(2)])),
-      ),
+    // iOS-style: a floating pill of tabs, with the main action beside it.
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottom > 0 ? bottom : 16),
+      child: Row(children: [
+        Expanded(
+          child: Neu(
+            height: 68,
+            radius: 34,
+            depth: 1.1,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(children: [item(0), item(1), item(2)]),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Neu(
+          circle: true,
+          depth: 1.1,
+          padding: const EdgeInsets.all(5),
+          child: GrabButton.round(onPressed: onAdd),
+        ),
+      ]),
     );
   }
 }

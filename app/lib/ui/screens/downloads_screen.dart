@@ -204,7 +204,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 child: LargeTitle(
                   title: widget.category?.folder ?? 'Downloads',
                   subtitle: Text(_summary()),
-                  trailing: [AddButton(onPressed: () => showAddDownload(context, m))],
                 ),
               ),
             ),
@@ -244,7 +243,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               SliverFillRemaining(hasScrollBody: false, child: _empty(context))
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(pad, 0, pad, 28),
+                padding: const EdgeInsets.fromLTRB(pad, 0, pad, 130),
                 sliver: SliverList.list(children: [
                   for (final (label, list) in groups)
                     MobileSection(
@@ -288,7 +287,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       _Filter.failed => (IconsaxPlusBroken.tick_circle, 'No failed downloads', 'Downloads that stop with an error appear here.'),
     };
     return Padding(
-      padding: EdgeInsets.only(bottom: widget.compact ? 40 : 0),
+      padding: EdgeInsets.only(bottom: widget.compact ? 110 : 0),
       child: EmptyState(
         icon: icon,
         title: title,

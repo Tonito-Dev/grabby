@@ -30,7 +30,7 @@ class SettingsScreen extends StatelessWidget {
       listenable: s,
       builder: (context, _) => ListView(
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: EdgeInsets.fromLTRB(pad, compact ? 16 : 36, pad, compact ? 30 : 40),
+        padding: EdgeInsets.fromLTRB(pad, compact ? 16 : 36, pad, compact ? 130 : 40),
         children: [
           const LargeTitle(title: 'Settings'),
           const SizedBox(height: 26),
