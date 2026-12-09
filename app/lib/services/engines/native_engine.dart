@@ -31,6 +31,9 @@ class NativeEngine implements DownloadEngine {
   /// Wait for Wi-Fi before starting (mobile data saver).
   bool wifiOnly = false;
 
+  /// Put each file in a sub-folder named after its type.
+  bool organize = true;
+
   /// Called when a mobile download finishes so the manager can move it to
   /// shared storage. Returns the final path.
   Future<String?> Function(Task task)? onMobileComplete;
@@ -140,7 +143,9 @@ class NativeEngine implements DownloadEngine {
     var filename = item.filename;
     if (Platforms.isDesktop) {
       base = BaseDirectory.root;
-      directory = desktopDir;
+      directory = organize
+          ? '$desktopDir${Platform.pathSeparator}${item.kind.folder}'
+          : desktopDir;
       await Directory(directory).create(recursive: true);
       filename = _uniqueName(directory, filename);
     } else {

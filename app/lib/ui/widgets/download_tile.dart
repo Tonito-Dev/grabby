@@ -41,6 +41,8 @@ class _TileBody extends StatelessWidget {
     final theme = Theme.of(context);
     final status = item.status;
     final active = status.isActive;
+    final small = theme.textTheme.bodySmall!;
+    final showFilename = item.title != item.filename;
 
     return GestureDetector(
       onLongPress: () {
@@ -50,11 +52,11 @@ class _TileBody extends StatelessWidget {
       onSecondaryTap: () => showItemActions(context, item, manager),
       onTap: status == DownloadStatus.completed ? () => _open(context) : null,
       child: Neu(
-        radius: 24,
-        depth: 0.9,
-        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+        radius: 20,
+        depth: 0.8,
+        padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          FileThumb(kind: item.kind, thumbnail: item.thumbnail),
+          FileThumb(kind: item.kind, filename: item.filename, thumbnail: item.thumbnail, size: 50),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -62,68 +64,43 @@ class _TileBody extends StatelessWidget {
                 item.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
+                style: theme.textTheme.titleSmall?.copyWith(fontSize: 14.5),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
+              // Where the file goes: folder path and, for videos, the filename.
               Row(children: [
-                StatusPill(status: status),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _subtitle(),
+                Icon(IconsaxPlusBroken.folder_2, size: 13, color: item.kind.color),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: manager.folderLabel(item)),
+                      if (showFilename)
+                        TextSpan(text: '  ·  ${item.filename}', style: TextStyle(color: neu.textTertiary)),
+                    ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: status == DownloadStatus.failed ? neu.danger : null,
-                    ),
+                    style: small.copyWith(color: neu.textSecondary, fontSize: 12),
                   ),
                 ),
               ]),
               if (active) ...[
-                const SizedBox(height: 11),
+                const SizedBox(height: 10),
                 NeuProgressBar(
                   value: item.progress,
-                  height: 7,
+                  height: 5,
                   indeterminate: status == DownloadStatus.running && !item.hasKnownSize,
                   color: status == DownloadStatus.paused ? neu.warning : null,
                 ),
-                const SizedBox(height: 7),
-                Row(children: [
-                  Expanded(
-                    child: Text(
-                      item.hasKnownSize
-                          ? '${formatBytes(item.received)} of ${formatBytes(item.total)}'
-                          : formatBytes(item.received),
-                      style: theme.textTheme.labelMedium?.copyWith(fontSize: 12),
-                    ),
-                  ),
-                  if (status == DownloadStatus.running)
-                    Text(
-                      [
-                        formatSpeed(item.speed),
-                        if (formatEta(item.eta).isNotEmpty) formatEta(item.eta),
-                      ].join('  ·  '),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontSize: 12,
-                        color: neu.accent,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    )
-                  else if (item.hasKnownSize)
-                    Text(
-                      '${(item.progress * 100).toStringAsFixed(0)}%',
-                      style: theme.textTheme.labelMedium?.copyWith(fontSize: 12),
-                    ),
-                ]),
               ],
+              const SizedBox(height: 7),
+              _statusLine(context),
             ]),
           ),
           const SizedBox(width: 10),
           _PrimaryAction(item: item, manager: manager, onOpen: () => _open(context)),
-          const SizedBox(width: 6),
           SizedBox(
-            width: 30,
+            width: 34,
             child: IconButton(
               padding: EdgeInsets.zero,
               tooltip: 'More',
@@ -136,21 +113,56 @@ class _TileBody extends StatelessWidget {
     );
   }
 
-  String _subtitle() {
+  Widget _statusLine(BuildContext context) {
+    final neu = context.neu;
+    final base = Theme.of(context).textTheme.labelMedium!.copyWith(
+          fontSize: 12,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
+    final sizeText = item.hasKnownSize
+        ? '${formatBytes(item.received)} of ${formatBytes(item.total)}'
+        : formatBytes(item.received);
+
+    String left;
+    Color? leftColor;
+    String right = '';
+    Color? rightColor;
     switch (item.status) {
+      case DownloadStatus.running:
+        left = sizeText;
+        right = [
+          formatSpeed(item.speed),
+          if (formatEta(item.eta).isNotEmpty) formatEta(item.eta),
+        ].join('  ·  ');
+        rightColor = neu.accent;
+      case DownloadStatus.queued:
+        left = 'Waiting in queue';
+        right = item.hasKnownSize ? formatBytes(item.total) : '';
+      case DownloadStatus.paused:
+        left = 'Paused  ·  $sizeText';
+        leftColor = neu.warning;
+        right = item.hasKnownSize ? '${(item.progress * 100).toStringAsFixed(0)}%' : '';
       case DownloadStatus.completed:
-        return [
+        left = [
           if (item.total > 0) formatBytes(item.total),
-          item.qualityLabel ?? item.kind.label,
+          if (item.qualityLabel != null) item.qualityLabel!,
           if (item.completedAt != null) formatRelativeDate(item.completedAt!),
-        ].join(' · ');
+        ].join('  ·  ');
       case DownloadStatus.failed:
-        return item.error ?? 'Something went wrong';
+        left = item.error ?? 'Download failed';
+        leftColor = neu.danger;
       case DownloadStatus.canceled:
-        return 'Canceled ${formatRelativeDate(item.completedAt ?? item.createdAt)}';
-      default:
-        return item.qualityLabel ?? item.kind.label;
+        left = 'Canceled';
+        leftColor = neu.textTertiary;
     }
+    return Row(children: [
+      Expanded(
+        child: Text(left,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: base.copyWith(color: leftColor)),
+      ),
+      if (right.isNotEmpty)
+        Text(right, style: base.copyWith(color: rightColor, fontWeight: rightColor != null ? FontWeight.w600 : null)),
+    ]);
   }
 
   Future<void> _open(BuildContext context) async {
@@ -210,7 +222,7 @@ void showItemActions(BuildContext context, DownloadItem item, DownloadManager ma
     context,
     title: item.title,
     subtitle: item.filename,
-    leading: FileThumb(kind: item.kind, thumbnail: item.thumbnail, size: 46),
+    leading: FileThumb(kind: item.kind, filename: item.filename, thumbnail: item.thumbnail, size: 46),
     actions: [
       if (s == DownloadStatus.completed) ...[
         SheetAction(IconsaxPlusBroken.export_3, 'Open', () => manager.openFile(item)),

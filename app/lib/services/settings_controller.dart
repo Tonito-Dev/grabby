@@ -36,6 +36,10 @@ class SettingsController extends ChangeNotifier {
   int get connections => _prefs.getInt('connections') ?? 6;
   set connections(int v) => _set('connections', v.clamp(1, 16));
 
+  /// Sort finished files into Videos, Music, Documents… sub-folders.
+  bool get organizeFolders => _prefs.getBool('organizeFolders') ?? true;
+  set organizeFolders(bool v) => _set('organizeFolders', v);
+
   bool get wifiOnly => _prefs.getBool('wifiOnly') ?? false;
   set wifiOnly(bool v) => _set('wifiOnly', v);
 

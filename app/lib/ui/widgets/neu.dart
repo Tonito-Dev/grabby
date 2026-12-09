@@ -6,18 +6,18 @@ import '../theme/neu_theme.dart';
 /// Raised neumorphic shadows: light from the top-left, dark to bottom-right.
 List<BoxShadow> neuShadows(NeuTheme neu, {double depth = 1}) {
   if (depth <= 0) return const [];
-  final d = 6.0 * depth;
-  final darkAlpha = neu.isDark ? 0.9 : 0.75;
+  // Kept soft on purpose: a hint of depth, not a heavy embossed look.
+  final d = 4.0 * depth;
   return [
     BoxShadow(
-      color: neu.shadowDark.withValues(alpha: darkAlpha),
+      color: neu.shadowDark.withValues(alpha: neu.isDark ? 0.8 : 0.55),
       offset: Offset(d, d),
-      blurRadius: d * 2.4,
+      blurRadius: d * 2.5,
     ),
     BoxShadow(
-      color: neu.shadowLight.withValues(alpha: neu.isDark ? 0.75 : 1),
-      offset: Offset(-d, -d),
-      blurRadius: d * 2.4,
+      color: neu.shadowLight.withValues(alpha: neu.isDark ? 0.5 : 0.9),
+      offset: Offset(-d * 0.8, -d * 0.8),
+      blurRadius: d * 2.5,
     ),
   ];
 }
@@ -196,14 +196,15 @@ class _NeuButtonState extends State<NeuButton> {
       decoration: BoxDecoration(
         shape: widget.circle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: widget.circle ? null : BorderRadius.circular(widget.radius),
-        color: widget.accent ? null : (pressed ? _pressedColor(neu) : neu.surface),
-        gradient: widget.accent ? neu.accentGradient : null,
+        color: widget.accent
+            ? (pressed ? Color.lerp(neu.accent, Colors.black, 0.08) : neu.accent)
+            : (pressed ? _pressedColor(neu) : neu.surface),
         boxShadow: widget.accent
             ? [
                 BoxShadow(
-                  color: neu.accent.withValues(alpha: pressed ? 0.25 : 0.45),
-                  blurRadius: pressed ? 8 : 18,
-                  offset: Offset(0, pressed ? 3 : 8),
+                  color: neu.accent.withValues(alpha: pressed ? 0.12 : 0.22),
+                  blurRadius: pressed ? 4 : 10,
+                  offset: Offset(0, pressed ? 1 : 4),
                 ),
               ]
             : neuShadows(neu, depth: depth),

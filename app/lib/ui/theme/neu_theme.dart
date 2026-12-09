@@ -41,11 +41,8 @@ class NeuTheme extends ThemeExtension<NeuTheme> {
   final Color danger;
   final bool isDark;
 
-  LinearGradient get accentGradient => LinearGradient(
-        colors: [accent, accentAlt],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      );
+  /// Accent fill. Kept as a (flat) gradient so painters can share code.
+  LinearGradient get accentGradient => LinearGradient(colors: [accent, accent]);
 
   static const light = NeuTheme(
     background: Color(0xFFE8ECF2),

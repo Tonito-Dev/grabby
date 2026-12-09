@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../core/format.dart';
 import '../core/platform.dart';
 import '../models/download_item.dart';
+import '../models/file_kind.dart';
 import '../models/media_info.dart';
 import 'download_store.dart';
 import 'engines/engine.dart';
@@ -108,10 +109,12 @@ class DownloadManager extends ChangeNotifier {
   void _applyDirs() {
     _native
       ..desktopDir = settings.downloadDir
-      ..wifiOnly = settings.wifiOnly;
+      ..wifiOnly = settings.wifiOnly
+      ..organize = settings.organizeFolders;
     _ytdlp
       ..outputDir = settings.downloadDir
-      ..maxConcurrent = settings.maxConcurrent;
+      ..maxConcurrent = settings.maxConcurrent
+      ..organize = settings.organizeFolders;
   }
 
   void _onSettingsChanged() {
@@ -292,8 +295,26 @@ class DownloadManager extends ChangeNotifier {
     }
   }
 
-  Future<void> openDownloadsFolder() async {
-    final dir = settings.downloadDir;
+  /// Folder an item is (or will be) saved in, for display.
+  String folderLabel(DownloadItem item) {
+    final organized = settings.organizeFolders;
+    if (Platforms.isAndroid) {
+      return organized ? 'Download › Grabby › ${item.kind.folder}' : 'Download › Grabby';
+    }
+    if (Platforms.isIOS) return organized ? 'Grabby › ${item.kind.folder}' : 'Grabby';
+    final path = item.filePath;
+    if (path != null) {
+      final parts = File(path).parent.path.split(Platform.pathSeparator).where((p) => p.isNotEmpty).toList();
+      return parts.length <= 2 ? parts.join(' › ') : parts.sublist(parts.length - 2).join(' › ');
+    }
+    final base = settings.downloadDir.split(Platform.pathSeparator).where((p) => p.isNotEmpty).last;
+    return organized ? '$base › ${item.kind.folder}' : base;
+  }
+
+  Future<void> openDownloadsFolder([FileKind? kind]) async {
+    final dir = kind != null && settings.organizeFolders
+        ? '${settings.downloadDir}${Platform.pathSeparator}${kind.folder}'
+        : settings.downloadDir;
     await Directory(dir).create(recursive: true);
     await _desktopOpen(dir);
   }
@@ -339,8 +360,11 @@ class DownloadManager extends ChangeNotifier {
   Future<String?> _moveToSharedStorage(Task task) async {
     if (!Platforms.isAndroid) return task.filePath();
     try {
+      final folder = settings.organizeFolders
+          ? 'Grabby/${FileKind.fromFilename(task.filename).folder}'
+          : 'Grabby';
       return await FileDownloader()
-              .moveToSharedStorage(task as DownloadTask, SharedStorage.downloads, directory: 'Grabby') ??
+              .moveToSharedStorage(task as DownloadTask, SharedStorage.downloads, directory: folder) ??
           await task.filePath();
     } catch (_) {
       return task.filePath();

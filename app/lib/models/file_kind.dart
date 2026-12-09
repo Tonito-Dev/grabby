@@ -5,17 +5,20 @@ import '../core/format.dart';
 
 /// Broad category of a downloaded file, used for icons, colours and filters.
 enum FileKind {
-  video('Video', IconsaxPlusBroken.video_play, Color(0xFFFF6B6B)),
-  audio('Audio', IconsaxPlusBroken.music, Color(0xFFB57BFF)),
-  image('Image', IconsaxPlusBroken.gallery, Color(0xFF3DD5A0)),
-  document('Document', IconsaxPlusBroken.document_text, Color(0xFF4D9DFF)),
-  archive('Archive', IconsaxPlusBroken.archive, Color(0xFFFFB547)),
-  app('App', IconsaxPlusBroken.mobile_programming, Color(0xFF26C6DA)),
-  other('File', IconsaxPlusBroken.document, Color(0xFF8E9BB0));
+  video('Video', 'Videos', IconsaxPlusBroken.video_play, Color(0xFFE5484D)),
+  audio('Audio', 'Music', IconsaxPlusBroken.music, Color(0xFF8E4EC6)),
+  image('Image', 'Images', IconsaxPlusBroken.gallery, Color(0xFF30A46C)),
+  document('Document', 'Documents', IconsaxPlusBroken.document_text, Color(0xFF0090FF)),
+  archive('Archive', 'Archives', IconsaxPlusBroken.archive, Color(0xFFE38A00)),
+  app('App', 'Apps', IconsaxPlusBroken.mobile_programming, Color(0xFF12A594)),
+  other('File', 'Other', IconsaxPlusBroken.document, Color(0xFF7C8796));
 
-  const FileKind(this.label, this.icon, this.color);
+  const FileKind(this.label, this.folder, this.icon, this.color);
 
   final String label;
+
+  /// Sub-folder that finished files of this kind are sorted into.
+  final String folder;
   final IconData icon;
   final Color color;
 
@@ -35,7 +38,7 @@ enum FileKind {
     'xlsx': document, 'ppt': document, 'pptx': document, 'txt': document,
     'csv': document, 'epub': document, 'md': document, 'rtf': document,
     'zip': archive, 'rar': archive, '7z': archive, 'tar': archive,
-    'gz': archive, 'xz': archive, 'bz2': archive, 'iso': archive,
+    'gz': archive, 'xz': archive, 'bz2': archive, 'iso': archive, 'img': archive,
     'apk': app, 'aab': app, 'exe': app, 'msi': app, 'dmg': app, 'pkg': app,
     'deb': app, 'rpm': app, 'appimage': app,
   };

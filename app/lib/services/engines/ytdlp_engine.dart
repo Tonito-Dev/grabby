@@ -19,6 +19,10 @@ class YtdlpEngine implements DownloadEngine {
 
   String outputDir = '';
   int maxConcurrent = 3;
+  bool organize = true;
+
+  String _dirFor(DownloadItem item) =>
+      organize ? '$outputDir${Platform.pathSeparator}${item.kind.folder}' : outputDir;
 
   static const _marker = 'GRABBY';
 
@@ -71,7 +75,8 @@ class YtdlpEngine implements DownloadEngine {
   }
 
   Future<void> _spawn(DownloadItem item) async {
-    await Directory(outputDir).create(recursive: true);
+    final dir = _dirFor(item);
+    await Directory(dir).create(recursive: true);
     final sep = Platform.pathSeparator;
     final args = <String>[
       '--newline',
@@ -86,7 +91,7 @@ class YtdlpEngine implements DownloadEngine {
       '--print', 'after_move:${_marker}FILE %(filepath)s',
       '-f', item.formatId ?? 'bv*+ba/b',
       if ((item.formatId ?? '').contains('+')) ...['--merge-output-format', 'mp4'],
-      '-o', '$outputDir$sep${_stem(item)}.%(ext)s',
+      '-o', '$dir$sep${_stem(item)}.%(ext)s',
       item.sourceUrl,
     ];
 
@@ -186,7 +191,7 @@ class YtdlpEngine implements DownloadEngine {
   Future<void> _deletePartials(DownloadItem item) async {
     try {
       final stem = _stem(item);
-      await for (final e in Directory(outputDir).list()) {
+      await for (final e in Directory(_dirFor(item)).list()) {
         final name = e.uri.pathSegments.last;
         if (name.startsWith(stem) && (name.endsWith('.part') || name.contains('.part-') || name.endsWith('.ytdl'))) {
           await e.delete();

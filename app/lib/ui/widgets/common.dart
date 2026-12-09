@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/download_item.dart';
 import '../../models/file_kind.dart';
 import '../theme/neu_theme.dart';
+import 'file_icons.dart';
 import 'neu.dart';
 
 /// Apple-style large title with an optional subtitle and trailing actions.
@@ -75,33 +76,14 @@ class EmptyState extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
+          constraints: const BoxConstraints(maxWidth: 340),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Neu(
-              circle: true,
-              width: 132,
-              height: 132,
-              depth: 1.3,
-              child: Center(
-                child: Neu(
-                  inset: true,
-                  circle: true,
-                  width: 92,
-                  height: 92,
-                  child: Center(
-                    child: ShaderMask(
-                      shaderCallback: (r) => neu.accentGradient.createShader(r),
-                      child: Icon(icon, size: 40, color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 28),
-            Text(title, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
-            const SizedBox(height: 8),
+            Icon(icon, size: 44, color: neu.textTertiary),
+            const SizedBox(height: 18),
+            Text(title, style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
+            const SizedBox(height: 6),
             Text(message, style: theme.textTheme.bodyMedium, textAlign: TextAlign.center),
-            if (action != null) ...[const SizedBox(height: 24), action!],
+            if (action != null) ...[const SizedBox(height: 22), action!],
           ]),
         ),
       ),
@@ -143,19 +125,20 @@ class StatusPill extends StatelessWidget {
 /// Thumbnail for a download: the video poster if there is one, otherwise
 /// the file-type icon. Images are decoded at display size to save memory.
 class FileThumb extends StatelessWidget {
-  const FileThumb({super.key, required this.kind, this.thumbnail, this.size = 56});
+  const FileThumb({super.key, required this.kind, required this.filename, this.thumbnail, this.size = 56});
 
   final FileKind kind;
+  final String filename;
   final String? thumbnail;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final fallback = IconBadge(icon: kind.icon, color: kind.color, size: size, radius: 16);
+    final fallback = FileTypeIcon(filename: filename, size: size);
     if (thumbnail == null) return fallback;
     final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
     return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: SizedBox(
         width: size,
         height: size,
