@@ -6,6 +6,7 @@ import '../../core/platform.dart';
 import '../../services/download_manager.dart';
 import '../../services/settings_controller.dart';
 import '../theme/neu_theme.dart';
+import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/neu.dart';
 
@@ -28,7 +29,7 @@ class SettingsScreen extends StatelessWidget {
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         padding: EdgeInsets.fromLTRB(pad, compact ? 16 : 36, pad, compact ? 130 : 40),
         children: [
-          const LargeTitle(title: 'Settings', subtitle: Text('Make grabby yours')),
+          const LargeTitle(title: 'Settings'),
           const SizedBox(height: 26),
           Center(
             child: ConstrainedBox(
@@ -75,8 +76,15 @@ class SettingsScreen extends StatelessWidget {
                       icon: IconsaxPlusBroken.folder_2,
                       color: Color(0xFFFFB547),
                       title: 'Save to',
-                      subtitle: 'Download / Grabby',
+                      subtitle: 'Download › Grabby',
                     ),
+                  _Row(
+                    icon: IconsaxPlusBroken.folder_open,
+                    color: const Color(0xFF0090FF),
+                    title: 'Sort into folders',
+                    subtitle: 'Video, Music, Documents, Compressed, Programs…',
+                    trailing: NeuSwitch(value: s.organizeFolders, onChanged: (v) => s.organizeFolders = v),
+                  ),
                   _Row(
                     icon: IconsaxPlusBroken.layer,
                     color: const Color(0xFF4D9DFF),
@@ -182,12 +190,9 @@ class SettingsScreen extends StatelessWidget {
                 const SectionLabel('About'),
                 _Group(children: [
                   _Row(
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.asset('assets/images/logo.png', width: 34, height: 34, cacheWidth: 96),
-                    ),
+                    leading: const GrabbyMark(size: 34),
                     title: 'grabby',
-                    subtitle: 'Version $kAppVersion  ·  Fast, private, open source',
+                    subtitle: 'Version $kAppVersion',
                   ),
                 ]),
               ]),

@@ -10,7 +10,10 @@ import '../../core/platform.dart';
 import '../../services/download_manager.dart';
 import '../../services/settings_controller.dart';
 import '../theme/neu_theme.dart';
+import '../../models/file_kind.dart';
+import '../widgets/brand.dart';
 import '../widgets/common.dart';
+import '../widgets/file_icons.dart';
 import '../widgets/neu.dart';
 import 'add_download_sheet.dart';
 import 'downloads_screen.dart';
@@ -38,6 +41,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0;
+  FileKind? _category;
   String? _lastClipboard;
   StreamSubscription<String?>? _addSub;
   StreamSubscription<List<SharedMediaFile>>? _shareSub;
@@ -133,7 +137,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 900;
     final pages = [
-      DownloadsScreen(key: const PageStorageKey('downloads'), manager: m, compact: !wide),
+      DownloadsScreen(
+        key: const PageStorageKey('downloads'),
+        manager: m,
+        compact: !wide,
+        category: _category,
+        onCategory: (c) => setState(() => _category = c),
+      ),
       LibraryScreen(key: const PageStorageKey('library'), manager: m, compact: !wide),
       SettingsScreen(key: const PageStorageKey('settings'), settings: widget.settings, manager: m, compact: !wide),
     ];
@@ -166,7 +176,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     _Sidebar(
                       tab: _tab,
                       manager: m,
-                      onTab: (i) => setState(() => _tab = i),
+                      category: _category,
+                      onTab: (i) => setState(() {
+                        _tab = i;
+                        if (i == 0) _category = null;
+                      }),
+                      onCategory: (c) => setState(() {
+                        _tab = 0;
+                        _category = c;
+                      }),
                     ),
                     Expanded(child: page),
                   ])
@@ -204,11 +222,19 @@ const _tabs = [
 
 /// Desktop and tablet navigation.
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.tab, required this.manager, required this.onTab});
+  const _Sidebar({
+    required this.tab,
+    required this.manager,
+    required this.category,
+    required this.onTab,
+    required this.onCategory,
+  });
 
   final int tab;
   final DownloadManager manager;
+  final FileKind? category;
   final ValueChanged<int> onTab;
+  final ValueChanged<FileKind?> onCategory;
 
   @override
   Widget build(BuildContext context) {
@@ -222,17 +248,7 @@ class _Sidebar extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Neu(
-              radius: 14,
-              depth: 0.6,
-              padding: const EdgeInsets.all(5),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.asset('assets/images/logo.png', width: 32, height: 32, cacheWidth: 96),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text('grabby', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            const GrabbyLogo(),
           ]),
           const SizedBox(height: 30),
           NeuButton(
@@ -249,10 +265,12 @@ class _Sidebar extends StatelessWidget {
             _SideItem(
               icon: _tabs[i].$1,
               label: _tabs[i].$2,
-              selected: tab == i,
+              selected: tab == i && (i != 0 || category == null),
               onTap: () => onTab(i),
               badge: i == 0 ? _ActiveBadge(manager: manager) : null,
             ),
+            // Category tree under Downloads, like IDM.
+            if (i == 0) _CategoryTree(manager: manager, selected: tab == 0 ? category : null, onSelect: onCategory),
             const SizedBox(height: 10),
           ],
           const Spacer(),
@@ -301,6 +319,88 @@ class _SideItem extends StatelessWidget {
   }
 }
 
+class _CategoryTree extends StatelessWidget {
+  const _CategoryTree({required this.manager, required this.selected, required this.onSelect});
+
+  final DownloadManager manager;
+  final FileKind? selected;
+  final ValueChanged<FileKind> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    return ListenableBuilder(
+      listenable: manager,
+      builder: (context, _) {
+        final counts = <FileKind, int>{};
+        for (final i in manager.items) {
+          counts[i.kind] = (counts[i.kind] ?? 0) + 1;
+        }
+        return Padding(
+          padding: const EdgeInsets.only(left: 22, top: 6),
+          child: Container(
+            padding: const EdgeInsets.only(left: 10),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: neu.shadowDark.withValues(alpha: 0.7), width: 1)),
+            ),
+            child: Column(children: [
+              for (final k in FileKind.values)
+                _TreeRow(
+                  kind: k,
+                  count: counts[k] ?? 0,
+                  selected: selected == k,
+                  onTap: () => onSelect(k),
+                ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TreeRow extends StatelessWidget {
+  const _TreeRow({required this.kind, required this.count, required this.selected, required this.onTap});
+
+  final FileKind kind;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        margin: const EdgeInsets.symmetric(vertical: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? neu.accent.withValues(alpha: 0.10) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(children: [
+          FolderIcon(color: kind.color, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(kind.folder,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? neu.textPrimary : neu.textSecondary,
+                )),
+          ),
+          if (count > 0)
+            Text('$count',
+                style: TextStyle(fontSize: 12, color: neu.textTertiary, fontFeatures: const [FontFeature.tabularFigures()])),
+        ]),
+      ),
+    );
+  }
+}
+
 class _ActiveBadge extends StatelessWidget {
   const _ActiveBadge({required this.manager});
   final DownloadManager manager;
@@ -338,14 +438,16 @@ class _SpeedFooter extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Row(children: [
           IconBadge(
-            icon: s.active > 0 ? IconsaxPlusBroken.flash_1 : IconsaxPlusBroken.tick_circle,
-            color: s.active > 0 ? neu.accent : neu.success,
+            icon: s.active == 0
+                ? IconsaxPlusBroken.tick_circle
+                : (s.allPaused ? IconsaxPlusBroken.pause_circle : IconsaxPlusBroken.import_1),
+            color: s.active == 0 ? neu.success : (s.allPaused ? neu.warning : neu.accent),
             size: 36,
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.active > 0 ? formatSpeed(s.speed) : 'Idle',
+              Text(s.active == 0 ? 'Idle' : (s.allPaused ? 'Paused' : formatSpeed(s.speed)),
                   style: theme.textTheme.titleSmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
               Text(s.active > 0 ? '${s.active} active' : 'Running in background',
                   style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),

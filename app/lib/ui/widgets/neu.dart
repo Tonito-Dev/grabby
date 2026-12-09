@@ -527,7 +527,7 @@ class NeuSegmented<T> extends StatelessWidget {
                       child: AnimatedDefaultTextStyle(
                         duration: const Duration(milliseconds: 200),
                         style: TextStyle(
-                          fontFamily: 'Inter',
+                          fontFamily: 'Geist',
                           fontSize: 13.5,
                           letterSpacing: -0.2,
                           fontWeight: k == value ? FontWeight.w600 : FontWeight.w500,

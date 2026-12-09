@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../models/download_item.dart';
+import '../../models/file_kind.dart';
 import '../../services/download_manager.dart';
 import '../theme/neu_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/download_table.dart';
 import '../widgets/download_tile.dart';
 import '../widgets/neu.dart';
 import 'add_download_sheet.dart';
@@ -15,9 +17,19 @@ import 'add_download_sheet.dart';
 enum _Filter { all, active, done, failed }
 
 class DownloadsScreen extends StatefulWidget {
-  const DownloadsScreen({super.key, required this.manager, required this.compact});
+  const DownloadsScreen({
+    super.key,
+    required this.manager,
+    required this.compact,
+    this.category,
+    required this.onCategory,
+  });
 
   final DownloadManager manager;
+
+  /// Only show this category (Video, Music, Compressed…), or all when null.
+  final FileKind? category;
+  final ValueChanged<FileKind?> onCategory;
 
   /// Phone layout: leaves room for the floating tab bar.
   final bool compact;
@@ -31,12 +43,16 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
   DownloadManager get m => widget.manager;
 
-  List<DownloadItem> _visible() => switch (_filter) {
-        _Filter.all => m.items,
-        _Filter.active => m.active.toList(),
-        _Filter.done => m.completed.toList(),
-        _Filter.failed => m.failed.toList(),
-      };
+  List<DownloadItem> _visible() {
+    final Iterable<DownloadItem> base = switch (_filter) {
+      _Filter.all => m.items,
+      _Filter.active => m.active,
+      _Filter.done => m.completed,
+      _Filter.failed => m.failed,
+    };
+    final c = widget.category;
+    return (c == null ? base : base.where((i) => i.kind == c)).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,13 +70,15 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               padding: EdgeInsets.fromLTRB(pad, widget.compact ? 16 : 36, pad, 0),
               sliver: SliverToBoxAdapter(
                 child: LargeTitle(
-                  title: 'Downloads',
+                  title: widget.category?.folder ?? 'Downloads',
                   subtitle: ValueListenableBuilder<TransferStats>(
                     valueListenable: m.stats,
                     builder: (context, s, _) => Text(
                       s.active == 0
-                          ? (m.items.isEmpty ? 'Ready when you are' : 'All caught up')
-                          : '${s.active} in progress${s.speed > 0 ? '  ·  ${formatSpeed(s.speed)}' : ''}',
+                          ? 'No active downloads'
+                          : s.allPaused
+                              ? '${s.active} paused'
+                              : '${s.active - s.paused} downloading${s.speed > 0 ? '  ·  ${formatSpeed(s.speed)}' : ''}',
                     ),
                   ),
                   trailing: [
@@ -94,17 +112,46 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               padding: EdgeInsets.fromLTRB(pad, 24, pad, 0),
               sliver: SliverToBoxAdapter(child: _SpeedCard(manager: m)),
             ),
+            if (widget.compact && m.items.isNotEmpty)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 64,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(pad, 18, pad, 6),
+                    children: [
+                      _CategoryChip(
+                        label: 'All',
+                        icon: IconsaxPlusBroken.category,
+                        color: context.neu.accent,
+                        selected: widget.category == null,
+                        onTap: () => widget.onCategory(null),
+                      ),
+                      for (final k in FileKind.values)
+                        if (m.items.any((i) => i.kind == k))
+                          _CategoryChip(
+                            label: k.folder,
+                            icon: k.icon,
+                            color: k.color,
+                            selected: widget.category == k,
+                            onTap: () => widget.onCategory(widget.category == k ? null : k),
+                          ),
+                    ],
+                  ),
+                ),
+              ),
             if (m.items.isNotEmpty)
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
+                padding: EdgeInsets.fromLTRB(pad, widget.compact ? 12 : 22, pad, 6),
                 sliver: SliverToBoxAdapter(
                   child: NeuSegmented<_Filter>(
                     value: _filter,
                     onChanged: (f) => setState(() => _filter = f),
                     segments: {
                       _Filter.all: 'All',
-                      _Filter.active: 'Active${_count(m.active)}',
-                      _Filter.done: 'Done',
+                      _Filter.active: 'Unfinished${_count(m.active)}',
+                      _Filter.done: 'Finished',
                       _Filter.failed: 'Failed${_count(m.failed)}',
                     },
                   ),
@@ -115,9 +162,14 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 hasScrollBody: false,
                 child: _empty(context),
               )
+            else if (!widget.compact)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(pad, 16, pad, 40),
+                sliver: SliverToBoxAdapter(child: DownloadTable(items: items, manager: m)),
+              )
             else
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(pad, 16, pad, widget.compact ? 130 : 40),
+                padding: EdgeInsets.fromLTRB(pad, 16, pad, 130),
                 sliver: SliverList.separated(
                   itemCount: items.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 16),
@@ -143,13 +195,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final (icon, title, message) = switch (_filter) {
       _Filter.all => (
           IconsaxPlusBroken.import_1,
-          'No downloads yet',
-          'Paste a link from YouTube, any video site or a direct file. '
-              'grabby keeps downloading in the background.',
+          widget.category == null ? 'No downloads' : 'Nothing in ${widget.category!.folder}',
+          'Copy a link and choose Paste Link, or share a link to grabby from another app.',
         ),
-      _Filter.active => (IconsaxPlusBroken.flash_1, 'Nothing downloading', 'Active downloads show up here.'),
-      _Filter.done => (IconsaxPlusBroken.tick_circle, 'No finished downloads', 'Completed files show up here.'),
-      _Filter.failed => (IconsaxPlusBroken.shield_tick, 'No problems', 'Failed or canceled downloads show up here.'),
+      _Filter.active => (IconsaxPlusBroken.import_1, 'No unfinished downloads', 'Downloads in progress appear here.'),
+      _Filter.done => (IconsaxPlusBroken.tick_circle, 'No finished downloads', 'Completed files appear here.'),
+      _Filter.failed => (IconsaxPlusBroken.tick_circle, 'No failed downloads', 'Downloads that stop with an error appear here.'),
     };
     return Padding(
       padding: EdgeInsets.only(bottom: widget.compact ? 110 : 0),
@@ -162,9 +213,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 accent: true,
                 onPressed: () => showAddDownload(context, m),
                 child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(IconsaxPlusBroken.link_21, size: 20),
+                  Icon(IconsaxPlusBroken.clipboard_text, size: 19),
                   SizedBox(width: 10),
-                  Text('Paste a link'),
+                  Text('Paste Link'),
                 ]),
               )
             : null,
@@ -216,7 +267,14 @@ class _SpeedCard extends StatelessWidget {
                 duration: const Duration(milliseconds: 600),
                 curve: Curves.easeOutCubic,
                 builder: (context, v, _) => CustomPaint(
-                  painter: _RingPainter(value: v, gradient: neu.accentGradient, track: neu.shadowDark),
+                  painter: _RingPainter(
+                    value: v,
+                    gradient: LinearGradient(colors: [
+                      s.allPaused ? neu.warning : neu.accent,
+                      s.allPaused ? neu.warning : neu.accent,
+                    ]),
+                    track: neu.shadowDark,
+                  ),
                   child: Center(
                     child: Text(
                       s.total > 0 ? '${(v * 100).round()}%' : '…',
@@ -233,16 +291,13 @@ class _SpeedCard extends StatelessWidget {
         const SizedBox(width: 20),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('CURRENT SPEED', style: theme.textTheme.labelSmall),
+            Text('TRANSFER RATE', style: theme.textTheme.labelSmall),
             const SizedBox(height: 4),
-            ShaderMask(
-              shaderCallback: (r) => neu.accentGradient.createShader(r),
-              child: Text(
-                s.speed > 0 ? formatSpeed(s.speed) : 'Waiting…',
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: Colors.white,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+            Text(
+              s.allPaused ? 'Paused' : (s.speed > 0 ? formatSpeed(s.speed) : 'Connecting…'),
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: s.allPaused ? neu.warning : neu.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             const SizedBox(height: 6),
@@ -304,4 +359,42 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) => old.value != value;
+}
+
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 10),
+        child: NeuButton(
+          selected: selected,
+          depth: 0.55,
+          radius: 13,
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          onPressed: onTap,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 7),
+            Text(label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? context.neu.textPrimary : context.neu.textSecondary,
+                )),
+          ]),
+        ),
+      );
 }

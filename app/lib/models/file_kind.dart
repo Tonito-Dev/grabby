@@ -5,13 +5,14 @@ import '../core/format.dart';
 
 /// Broad category of a downloaded file, used for icons, colours and filters.
 enum FileKind {
-  video('Video', 'Videos', IconsaxPlusBroken.video_play, Color(0xFFE5484D)),
-  audio('Audio', 'Music', IconsaxPlusBroken.music, Color(0xFF8E4EC6)),
+  // Categories follow Internet Download Manager's, plus Images.
+  video('Video', 'Video', IconsaxPlusBroken.video_play, Color(0xFFE5484D)),
+  audio('Music', 'Music', IconsaxPlusBroken.music, Color(0xFF8E4EC6)),
   image('Image', 'Images', IconsaxPlusBroken.gallery, Color(0xFF30A46C)),
   document('Document', 'Documents', IconsaxPlusBroken.document_text, Color(0xFF0090FF)),
-  archive('Archive', 'Archives', IconsaxPlusBroken.archive, Color(0xFFE38A00)),
-  app('App', 'Apps', IconsaxPlusBroken.mobile_programming, Color(0xFF12A594)),
-  other('File', 'Other', IconsaxPlusBroken.document, Color(0xFF7C8796));
+  archive('Compressed', 'Compressed', IconsaxPlusBroken.archive, Color(0xFFE38A00)),
+  app('Program', 'Programs', IconsaxPlusBroken.cpu, Color(0xFF12A594)),
+  other('General', 'General', IconsaxPlusBroken.document, Color(0xFF7C8796));
 
   const FileKind(this.label, this.folder, this.icon, this.color);
 

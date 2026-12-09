@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/platform.dart';
+import '../../models/file_kind.dart';
 import '../../models/media_info.dart';
 import '../../services/download_manager.dart';
 import '../../services/media_resolver.dart';
@@ -268,7 +269,6 @@ class _IdleHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final neu = context.neu;
     final theme = Theme.of(context);
     Widget chip(IconData icon, String label, Color color) => Column(children: [
           Neu(
@@ -285,15 +285,13 @@ class _IdleHint extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 10),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-          chip(IconsaxPlusBroken.video_play, 'Videos', const Color(0xFFFF6B6B)),
-          chip(IconsaxPlusBroken.music, 'Music', const Color(0xFFB57BFF)),
-          chip(IconsaxPlusBroken.document_text, 'Files', neu.accentAlt),
-          chip(IconsaxPlusBroken.archive, 'Archives', const Color(0xFFFFB547)),
+          for (final k in const [FileKind.video, FileKind.audio, FileKind.document, FileKind.archive])
+            chip(k.icon, k.folder, k.color),
         ]),
         const SizedBox(height: 20),
         Text(
-          'Paste a link from YouTube, a video site or any direct file. '
-          'Downloads keep running in the background.',
+          'Works with YouTube, most video sites and direct file links. '
+          'Files are sorted into folders by type.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium,
         ),
@@ -471,9 +469,9 @@ class _FormatOption extends StatelessWidget {
     final neu = context.neu;
     final theme = Theme.of(context);
     final color = switch (format.type) {
-      FormatType.video => const Color(0xFFFF6B6B),
-      FormatType.audio => const Color(0xFFB57BFF),
-      FormatType.file => neu.accentAlt,
+      FormatType.video => FileKind.video.color,
+      FormatType.audio => FileKind.audio.color,
+      FormatType.file => FileKind.fromFilename(format.filename).color,
     };
     return GestureDetector(
       onTap: () {
@@ -502,15 +500,8 @@ class _FormatOption extends StatelessWidget {
                     ),
                     if (format.recommended) ...[
                       const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          gradient: neu.accentGradient,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text('BEST',
-                            style: TextStyle(color: neu.onAccent, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.6)),
-                      ),
+                      Text('Recommended',
+                          style: TextStyle(color: neu.accent, fontSize: 11.5, fontWeight: FontWeight.w600)),
                     ],
                   ]),
                   if ((format.detail ?? '').isNotEmpty) ...[

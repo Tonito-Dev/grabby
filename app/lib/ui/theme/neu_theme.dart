@@ -145,7 +145,7 @@ ThemeData buildTheme(Brightness brightness) {
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
-    fontFamily: 'Inter',
+    fontFamily: 'Geist',
     textTheme: textTheme,
     scaffoldBackgroundColor: neu.background,
     canvasColor: neu.background,
