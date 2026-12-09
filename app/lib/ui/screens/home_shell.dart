@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
+import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 
 import '../../core/format.dart';
 import '../../core/platform.dart';
@@ -161,7 +164,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
     );
 
-    return CallbackShortcuts(
+    return _MacTitleBarSpace(
+      child: CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => showAddDownload(context, m),
         const SingleActivator(LogicalKeyboardKey.keyN, meta: true): () => showAddDownload(context, m),
@@ -229,12 +233,42 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         ),
       ),
+    ),
     );
   }
 
   Future<void> _pasteAndAdd() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (mounted) showAddDownload(context, m, url: extractUrl(data?.text));
+  }
+}
+
+/// macOS: the title bar is hidden (see MainFlutterWindow.swift), so the
+/// window buttons float over the app. This keeps content clear of them
+/// and makes the strip at the top drag the window.
+class _MacTitleBarSpace extends StatelessWidget {
+  const _MacTitleBarSpace({required this.child});
+  final Widget child;
+
+  static const _height = 28.0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (kIsWeb || !Platform.isMacOS) return child;
+    final mq = MediaQuery.of(context);
+    return Stack(children: [
+      MediaQuery(
+        data: mq.copyWith(padding: mq.padding.copyWith(top: mq.padding.top + _height)),
+        child: child,
+      ),
+      const Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: _height,
+        child: DragToMoveArea(child: SizedBox.expand()),
+      ),
+    ]);
   }
 }
 
