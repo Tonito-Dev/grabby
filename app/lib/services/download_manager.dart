@@ -1,0 +1,396 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:background_downloader/background_downloader.dart';
+import 'package:flutter/foundation.dart';
+
+import '../core/format.dart';
+import '../core/platform.dart';
+import '../models/download_item.dart';
+import '../models/media_info.dart';
+import 'download_store.dart';
+import 'engines/engine.dart';
+import 'engines/native_engine.dart';
+import 'engines/ytdlp_engine.dart';
+import 'media_resolver.dart';
+import 'settings_controller.dart';
+
+/// Totals for the header: refreshed once a second, only while downloading.
+@immutable
+class TransferStats {
+  const TransferStats({this.active = 0, this.speed = 0, this.received = 0, this.total = 0});
+  final int active;
+  final double speed;
+  final int received;
+  final int total;
+
+  double get progress => total > 0 ? (received / total).clamp(0, 1) : 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TransferStats &&
+      other.active == active &&
+      other.speed == speed &&
+      other.received == received &&
+      other.total == total;
+
+  @override
+  int get hashCode => Object.hash(active, speed, received, total);
+}
+
+/// Owns the list of downloads and routes commands to the right engine.
+///
+/// Listeners of this object are told only about list changes (added,
+/// removed, status changed). Progress goes to each [DownloadItem], so a busy
+/// download repaints one row instead of the whole screen.
+class DownloadManager extends ChangeNotifier {
+  DownloadManager._(this.settings, this._store) {
+    _native = NativeEngine(_onEngineEvent)..onMobileComplete = _moveToSharedStorage;
+    _ytdlp = YtdlpEngine(_onEngineEvent);
+  }
+
+  final SettingsController settings;
+  final DownloadStore _store;
+  final MediaResolver resolver = MediaResolver();
+  late final NativeEngine _native;
+  late final YtdlpEngine _ytdlp;
+
+  final List<DownloadItem> _items = [];
+  final Map<String, DownloadItem> _byId = {};
+  final ValueNotifier<TransferStats> stats = ValueNotifier(const TransferStats());
+  final StreamController<DownloadItem> _finished = StreamController.broadcast();
+  Timer? _statsTimer;
+  int _idCounter = 0;
+
+  /// Emits each download once when it completes, fails or is canceled.
+  Stream<DownloadItem> get finished => _finished.stream;
+
+  List<DownloadItem> get items => List.unmodifiable(_items);
+  Iterable<DownloadItem> get active => _items.where((i) => i.status.isActive);
+  Iterable<DownloadItem> get completed =>
+      _items.where((i) => i.status == DownloadStatus.completed);
+  Iterable<DownloadItem> get failed => _items.where(
+      (i) => i.status == DownloadStatus.failed || i.status == DownloadStatus.canceled);
+  DownloadItem? byId(String id) => _byId[id];
+
+  static Future<DownloadManager> create(SettingsController settings) async {
+    final store = await DownloadStore.open();
+    final manager = DownloadManager._(settings, store);
+    await manager._init();
+    return manager;
+  }
+
+  Future<void> _init() async {
+    final saved = await _store.load();
+    saved.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    for (final item in saved) {
+      // yt-dlp processes do not survive a restart: show them as paused.
+      if (item.engine == EngineKind.ytdlp && item.status.isActive) {
+        item.status = DownloadStatus.paused;
+      }
+      item.speed = 0;
+      _items.add(item);
+      _byId[item.id] = item;
+    }
+
+    _applyDirs();
+    settings.addListener(_onSettingsChanged);
+    await _native.init(
+      maxConcurrent: settings.maxConcurrent,
+      notifications: settings.notifications,
+    );
+    _ensureStatsTimer();
+  }
+
+  int _lastConcurrency = -1;
+  bool _lastNotifications = true;
+
+  void _applyDirs() {
+    _native.desktopDir = settings.downloadDir;
+    _ytdlp
+      ..outputDir = settings.downloadDir
+      ..maxConcurrent = settings.maxConcurrent;
+  }
+
+  void _onSettingsChanged() {
+    _applyDirs();
+    if (settings.maxConcurrent != _lastConcurrency) {
+      _lastConcurrency = settings.maxConcurrent;
+      unawaited(_native.applyConcurrency(settings.maxConcurrent));
+    }
+    if (settings.notifications != _lastNotifications) {
+      _lastNotifications = settings.notifications;
+      _native.configureNotifications(settings.notifications);
+    }
+  }
+
+  Future<bool> requestNotificationPermission() => _native.requestNotificationPermission();
+
+  // ── Adding ────────────────────────────────────────────────────────────
+
+  String _newId() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_idCounter++).toRadixString(36)}';
+
+  /// Starts downloading [format] of [info].
+  Future<DownloadItem> add(
+    MediaInfo info,
+    MediaFormat format, {
+    Map<String, String> headers = const {},
+  }) async {
+    final useYtdlp = format.ytdlpFormat != null;
+    final ranges = format.acceptsRanges && (format.size ?? 0) >= 4 * 1024 * 1024;
+    final item = DownloadItem(
+      id: _newId(),
+      url: format.downloadUrl ?? info.sourceUrl,
+      sourceUrl: info.sourceUrl,
+      title: info.isVideoSite ? info.title : format.filename,
+      filename: sanitizeFilename(format.filename),
+      engine: useYtdlp ? EngineKind.ytdlp : EngineKind.native,
+      createdAt: DateTime.now(),
+      thumbnail: info.thumbnail,
+      formatId: format.ytdlpFormat,
+      qualityLabel: format.detail ?? format.label,
+      headers: headers,
+      total: format.size ?? 0,
+      chunks: !useYtdlp && ranges ? settings.connections : 1,
+    );
+    _items.insert(0, item);
+    _byId[item.id] = item;
+    notifyListeners();
+    _save();
+    await _engineFor(item).start(item);
+    _ensureStatsTimer();
+    return item;
+  }
+
+  /// Adds a direct link without asking for a format (browser extension,
+  /// quick add). Video-site links use the recommended format.
+  Future<DownloadItem> addUrl(
+    String url, {
+    String? filename,
+    Map<String, String> headers = const {},
+  }) async {
+    final info = await resolver.resolve(url, headers: headers);
+    var format = info.formats.firstWhere((f) => f.recommended, orElse: () => info.formats.first);
+    if (filename != null && filename.isNotEmpty && !info.isVideoSite) {
+      format = MediaFormat(
+        id: format.id,
+        type: format.type,
+        label: format.label,
+        detail: format.detail,
+        extension: fileExtension(filename),
+        filename: sanitizeFilename(filename),
+        downloadUrl: format.downloadUrl,
+        size: format.size,
+        acceptsRanges: format.acceptsRanges,
+        recommended: true,
+      );
+    }
+    return add(info, format, headers: headers);
+  }
+
+  /// True if [url] is already downloading.
+  bool isDownloading(String url) =>
+      _items.any((i) => i.status.isActive && (i.sourceUrl == url || i.url == url));
+
+  // ── Commands ──────────────────────────────────────────────────────────
+
+  DownloadEngine _engineFor(DownloadItem item) =>
+      item.engine == EngineKind.ytdlp ? _ytdlp : _native;
+
+  Future<void> pause(DownloadItem item) async {
+    if (!item.status.isActive || item.status == DownloadStatus.paused) return;
+    await _engineFor(item).pause(item);
+  }
+
+  Future<void> resume(DownloadItem item) async {
+    if (item.status != DownloadStatus.paused) return;
+    item.apply(status: DownloadStatus.queued, clearError: true);
+    notifyListeners();
+    await _engineFor(item).resume(item);
+    _ensureStatsTimer();
+  }
+
+  Future<void> cancel(DownloadItem item) async {
+    if (!item.status.isActive) return;
+    await _engineFor(item).cancel(item);
+  }
+
+  /// Starts a failed or canceled download again from the beginning.
+  Future<void> retry(DownloadItem item) async {
+    item.apply(status: DownloadStatus.queued, received: 0, speed: 0, clearError: true);
+    notifyListeners();
+    _save();
+    await _engineFor(item).start(item);
+    _ensureStatsTimer();
+  }
+
+  Future<void> pauseAll() async {
+    for (final i in active.toList()) {
+      await pause(i);
+    }
+  }
+
+  Future<void> resumeAll() async {
+    for (final i in _items.where((i) => i.status == DownloadStatus.paused).toList()) {
+      await resume(i);
+    }
+  }
+
+  /// Removes [item] from the list, and optionally deletes the file.
+  Future<void> remove(DownloadItem item, {bool deleteFile = false}) async {
+    if (item.status.isActive) await _engineFor(item).cancel(item);
+    _items.remove(item);
+    _byId.remove(item.id);
+    notifyListeners();
+    _save();
+    if (deleteFile && item.filePath != null) {
+      try {
+        await File(item.filePath!).delete();
+      } catch (_) {}
+    }
+    unawaited(FileDownloader().database.deleteRecordWithId(item.id));
+    item.dispose();
+  }
+
+  Future<void> clearFinished() async {
+    final done = _items.where((i) => i.status.isFinished).toList();
+    for (final i in done) {
+      _items.remove(i);
+      _byId.remove(i.id);
+      i.dispose();
+    }
+    notifyListeners();
+    _save();
+  }
+
+  Future<bool> fileExists(DownloadItem item) async =>
+      item.filePath != null && await File(item.filePath!).exists();
+
+  Future<void> openFile(DownloadItem item) async {
+    final path = item.filePath;
+    if (path == null) return;
+    if (Platforms.isMobile) {
+      await FileDownloader().openFile(filePath: path);
+    } else {
+      await _desktopOpen(path);
+    }
+  }
+
+  /// Reveals the file in the system file manager (desktop).
+  Future<void> showInFolder(DownloadItem item) async {
+    final path = item.filePath;
+    if (Platform.isMacOS && path != null) {
+      await Process.run('open', ['-R', path]);
+    } else if (Platform.isWindows && path != null) {
+      await Process.run('explorer', ['/select,', path]);
+    } else {
+      await _desktopOpen(path == null ? settings.downloadDir : File(path).parent.path);
+    }
+  }
+
+  Future<void> openDownloadsFolder() async {
+    final dir = settings.downloadDir;
+    await Directory(dir).create(recursive: true);
+    await _desktopOpen(dir);
+  }
+
+  static Future<void> _desktopOpen(String target) async {
+    if (Platform.isMacOS) {
+      await Process.run('open', [target]);
+    } else if (Platform.isWindows) {
+      await Process.run('explorer', [target]);
+    } else {
+      await Process.run('xdg-open', [target]);
+    }
+  }
+
+  // ── Engine events ─────────────────────────────────────────────────────
+
+  void _onEngineEvent(String id, EngineEvent e) {
+    final item = _byId[id];
+    if (item == null) return; // a task the user already removed
+    final before = item.status;
+    final finishing = e.status != null && e.status!.isFinished && !before.isFinished;
+    item.apply(
+      status: e.status,
+      received: e.received,
+      total: e.total,
+      speed: e.speed,
+      eta: e.eta,
+      clearEta: e.status != null && e.status != DownloadStatus.running,
+      error: e.error,
+      clearError: e.clearError,
+      filePath: e.filePath,
+      filename: e.filename,
+      completedAt: finishing ? DateTime.now() : null,
+    );
+    if (item.status != before || e.filename != null || e.filePath != null) {
+      notifyListeners();
+      _save();
+    }
+    if (finishing) _finished.add(item);
+    if (item.status == DownloadStatus.running) _ensureStatsTimer();
+  }
+
+  Future<String?> _moveToSharedStorage(Task task) async {
+    if (!Platforms.isAndroid) return task.filePath();
+    try {
+      return await FileDownloader()
+              .moveToSharedStorage(task as DownloadTask, SharedStorage.downloads, directory: 'Grabby') ??
+          await task.filePath();
+    } catch (_) {
+      return task.filePath();
+    }
+  }
+
+  // ── Stats ─────────────────────────────────────────────────────────────
+
+  /// Runs a one-second ticker only while something is active, so an idle
+  /// app in the tray does no periodic work at all.
+  void _ensureStatsTimer() {
+    _refreshStats();
+    if (_statsTimer != null) return;
+    if (!active.any((i) => i.status != DownloadStatus.paused)) return;
+    _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _refreshStats();
+      if (!active.any((i) => i.status != DownloadStatus.paused)) {
+        _statsTimer?.cancel();
+        _statsTimer = null;
+        _refreshStats();
+      }
+    });
+  }
+
+  void _refreshStats() {
+    var count = 0;
+    var speed = 0.0;
+    var received = 0;
+    var total = 0;
+    for (final i in _items) {
+      if (!i.status.isActive) continue;
+      count++;
+      if (i.status == DownloadStatus.running) speed += i.speed;
+      received += i.received;
+      total += i.total;
+    }
+    stats.value = TransferStats(active: count, speed: speed, received: received, total: total);
+  }
+
+  void _save() => _store.scheduleSave(() => _items);
+
+  /// Flushes state and stops yt-dlp processes. Native tasks keep running.
+  Future<void> shutdown() async {
+    await _store.flush();
+    await _ytdlp.dispose();
+  }
+
+  @override
+  void dispose() {
+    settings.removeListener(_onSettingsChanged);
+    _statsTimer?.cancel();
+    _finished.close();
+    stats.dispose();
+    super.dispose();
+  }
+}
