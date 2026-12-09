@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "tech.depriver.grabby"
-    compileSdk = flutter.compileSdkVersion
+    // receive_sharing_intent needs API 37 to compile.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
