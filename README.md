@@ -1,5 +1,5 @@
 # grabby
-<img width="1254" height="1254" alt="grabby" src="https://github.com/user-attachments/assets/cb4b0a54-28b4-479f-8538-5a0a4d63ef2b" />
+<img width="125" height="125" alt="grabby" src="https://github.com/user-attachments/assets/cb4b0a54-28b4-479f-8538-5a0a4d63ef2b" />
 
 grabby is a desktop download manager built with Go and Wails. Its React interface lets you queue downloads, monitor progress, pause or resume them, and review download history. A companion browser extension can send browser downloads to the app running on your computer.
 
