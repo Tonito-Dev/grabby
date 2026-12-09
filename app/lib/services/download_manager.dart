@@ -106,7 +106,9 @@ class DownloadManager extends ChangeNotifier {
   bool _lastNotifications = true;
 
   void _applyDirs() {
-    _native.desktopDir = settings.downloadDir;
+    _native
+      ..desktopDir = settings.downloadDir
+      ..wifiOnly = settings.wifiOnly;
     _ytdlp
       ..outputDir = settings.downloadDir
       ..maxConcurrent = settings.maxConcurrent;

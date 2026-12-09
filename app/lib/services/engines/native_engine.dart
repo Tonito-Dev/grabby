@@ -28,6 +28,9 @@ class NativeEngine implements DownloadEngine {
   /// Directory for finished files on desktop, set from settings.
   String desktopDir = Platforms.defaultDesktopDownloadDir();
 
+  /// Wait for Wi-Fi before starting (mobile data saver).
+  bool wifiOnly = false;
+
   /// Called when a mobile download finishes so the manager can move it to
   /// shared storage. Returns the final path.
   Future<String?> Function(Task task)? onMobileComplete;
@@ -160,6 +163,7 @@ class NativeEngine implements DownloadEngine {
         directory: directory,
         group: group,
         updates: Updates.statusAndProgress,
+        requiresWiFi: wifiOnly,
         retries: 3,
         allowPause: true,
         displayName: item.title,
@@ -175,6 +179,7 @@ class NativeEngine implements DownloadEngine {
       directory: directory,
       group: group,
       updates: Updates.statusAndProgress,
+      requiresWiFi: wifiOnly,
       retries: 3,
       allowPause: true,
       displayName: item.title,

@@ -45,6 +45,7 @@ dependencies:
   intl: ^0.20.3
   iconsax_plus: ^1.0.0
   cupertino_ui: ^1.1.8
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:
