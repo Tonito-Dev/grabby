@@ -7,6 +7,7 @@ import '../../models/file_kind.dart';
 import '../theme/neu_theme.dart';
 import 'file_icons.dart';
 import 'neu.dart';
+import 'top_toast.dart';
 
 /// Apple-style large title with an optional subtitle and trailing actions.
 class LargeTitle extends StatelessWidget {
@@ -322,16 +323,6 @@ Future<bool> confirm(
   return result ?? false;
 }
 
-void showToast(BuildContext context, String message, {String? actionLabel, VoidCallback? onAction}) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  final width = MediaQuery.sizeOf(context).width;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(message),
-      width: width >= 760 ? 440 : null,
-      duration: const Duration(seconds: 3),
-      action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
-    ));
-}
+void showToast(BuildContext context, String message,
+        {String? actionLabel, VoidCallback? onAction, IconData? icon, Color? iconColor}) =>
+    showTopToast(context, message, actionLabel: actionLabel, onAction: onAction, icon: icon, iconColor: iconColor);

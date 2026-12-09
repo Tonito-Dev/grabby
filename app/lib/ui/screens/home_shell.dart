@@ -13,12 +13,14 @@ import '../../core/platform.dart';
 import '../../services/download_manager.dart';
 import '../../services/settings_controller.dart';
 import '../theme/neu_theme.dart';
+import '../../models/download_item.dart';
 import '../../models/file_kind.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/grab_button.dart';
 import '../widgets/file_icons.dart';
 import '../widgets/neu.dart';
+import '../widgets/top_toast.dart';
 import 'add_download_sheet.dart';
 import 'downloads_screen.dart';
 import 'library_screen.dart';
@@ -62,10 +64,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     });
     _finishedSub = m.finished.listen((item) {
       if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-      showToast(
-        context,
-        item.error == null ? 'Downloaded "${item.title}"' : 'Failed: ${item.title}',
-      );
+      // The toast that started this download already shows the result.
+      if (item.status == DownloadStatus.canceled || TopToast.isShowing(item.id)) return;
+      showDownloadToast(context, item, onOpen: () => m.openFile(item), onRetry: () => m.retry(item));
     });
     if (Platforms.isMobile) _listenForShares();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -130,7 +131,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (first && Platforms.isDesktop) return;
       if (m.isDownloading(link) || !mounted) return;
       final host = Uri.tryParse(link)?.host.replaceFirst('www.', '') ?? 'link';
-      showToast(context, 'Copied link from $host', actionLabel: 'Download', onAction: () {
+      showToast(context, 'Copied link from $host', icon: IconsaxPlusBroken.link_21, actionLabel: 'Download', onAction: () {
         showAddDownload(context, m, url: link);
       });
     } catch (_) {}

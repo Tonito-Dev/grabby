@@ -209,7 +209,7 @@ class _DownloadRowBody extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     if (!await manager.fileExists(item)) {
-      if (context.mounted) showToast(context, 'The file was moved or deleted.');
+      if (context.mounted) showToast(context, 'The file was moved or deleted.', icon: IconsaxPlusBroken.warning_2, iconColor: context.neu.warning);
       return;
     }
     await manager.openFile(item);

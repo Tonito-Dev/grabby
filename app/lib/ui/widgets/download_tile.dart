@@ -167,7 +167,7 @@ class _TileBody extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     if (!await manager.fileExists(item)) {
-      if (context.mounted) showToast(context, 'The file was moved or deleted.');
+      if (context.mounted) showToast(context, 'The file was moved or deleted.', icon: IconsaxPlusBroken.warning_2, iconColor: context.neu.warning);
       return;
     }
     await manager.openFile(item);
@@ -237,7 +237,7 @@ void showItemActions(BuildContext context, DownloadItem item, DownloadManager ma
         SheetAction(IconsaxPlusBroken.refresh, 'Download again', () => manager.retry(item)),
       SheetAction(IconsaxPlusBroken.copy, 'Copy link', () {
         Clipboard.setData(ClipboardData(text: item.sourceUrl));
-        showToast(context, 'Link copied');
+        showToast(context, 'Link copied', icon: IconsaxPlusBroken.tick_circle, iconColor: context.neu.success);
       }),
       if (s.isActive)
         SheetAction(IconsaxPlusBroken.close_circle, 'Cancel download', () => manager.cancel(item),

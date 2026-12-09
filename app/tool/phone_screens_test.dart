@@ -14,6 +14,7 @@ import 'package:grabby/services/download_manager.dart';
 import 'package:grabby/services/settings_controller.dart';
 import 'package:grabby/ui/screens/home_shell.dart';
 import 'package:grabby/ui/theme/neu_theme.dart';
+import 'package:grabby/ui/widgets/top_toast.dart';
 import 'package:material_ui/material_ui.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -106,6 +107,17 @@ void main() {
       ));
       final suffix = dark ? '-dark' : '';
       await shot('downloads$suffix');
+
+      // Top toasts: live progress, finished, and a plain message.
+      final ctx = tester.element(find.byType(HomeShell));
+      showDownloadToast(ctx, manager.items[0], onOpen: () {}, onRetry: () {});
+      await shot('toast-progress$suffix');
+      showDownloadToast(ctx, manager.items[3], onOpen: () {}, onRetry: () {});
+      await shot('toast-done$suffix');
+      showTopToast(ctx, 'Copied link from youtube.com', actionLabel: 'Download', onAction: () {});
+      await shot('toast-message$suffix');
+      TopToast.dismiss();
+      await tester.pump(const Duration(seconds: 1));
       if (dark) continue;
       await tester.tap(find.text('Library').last);
       await shot('library');

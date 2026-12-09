@@ -191,7 +191,7 @@ class SettingsScreen extends StatelessWidget {
                       );
                       if (ok) {
                         await manager.clearFinished();
-                        if (context.mounted) showToast(context, 'List cleared');
+                        if (context.mounted) showToast(context, 'List cleared', icon: IconsaxPlusBroken.tick_circle, iconColor: context.neu.success);
                       }
                     },
                   ),

@@ -228,7 +228,7 @@ class _RowState extends State<_Row> {
   Future<void> _open() async {
     if (item.status != DownloadStatus.completed) return;
     if (!await widget.manager.fileExists(item)) {
-      if (mounted) showToast(context, 'The file was moved or deleted.');
+      if (mounted) showToast(context, 'The file was moved or deleted.', icon: IconsaxPlusBroken.warning_2, iconColor: context.neu.warning);
       return;
     }
     await widget.manager.openFile(item);

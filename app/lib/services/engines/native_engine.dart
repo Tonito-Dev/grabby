@@ -67,9 +67,9 @@ class NativeEngine implements DownloadEngine {
       group,
       running: const TaskNotification(
           '{displayName}', '{progress} · {networkSpeed} · {timeRemaining} left'),
-      complete: const TaskNotification('Download complete', '{displayName}'),
-      error: const TaskNotification('Download failed', '{displayName}'),
-      paused: const TaskNotification('Paused', '{displayName}'),
+      complete: const TaskNotification('{displayName}', 'Downloaded · Tap to open'),
+      error: const TaskNotification('{displayName}', 'Download failed · Open grabby to retry'),
+      paused: const TaskNotification('{displayName}', 'Paused at {progress}'),
       progressBar: true,
       tapOpensFile: true,
     );

@@ -12,6 +12,7 @@ import '../../services/media_resolver.dart';
 import '../theme/neu_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/grab_button.dart';
+import '../widgets/top_toast.dart';
 import '../widgets/neu.dart';
 
 /// Opens the "New download" flow: a sheet on phones, a dialog on wide screens.
@@ -80,7 +81,7 @@ class _AddDownloadViewState extends State<AddDownloadView> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final link = extractUrl(data?.text);
     if (link == null) {
-      if (mounted) showToast(context, 'No link found on the clipboard');
+      if (mounted) showToast(context, 'No link found on the clipboard', icon: IconsaxPlusBroken.clipboard_close, iconColor: context.neu.warning);
       return;
     }
     _url.text = link;
@@ -139,10 +140,17 @@ class _AddDownloadViewState extends State<AddDownloadView> {
     final navigator = Navigator.of(context);
     final parent = navigator.context;
     try {
-      await widget.manager.add(info, format);
+      final item = await widget.manager.add(info, format);
       HapticFeedback.mediumImpact();
       navigator.pop();
-      if (parent.mounted) showToast(parent, 'Downloading "${format.filename}"');
+      if (parent.mounted) {
+        showDownloadToast(
+          parent,
+          item,
+          onOpen: () => widget.manager.openFile(item),
+          onRetry: () => widget.manager.retry(item),
+        );
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
