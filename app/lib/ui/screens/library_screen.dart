@@ -10,6 +10,7 @@ import '../theme/neu_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/download_tile.dart';
 import '../widgets/file_icons.dart';
+import '../widgets/mobile_list.dart';
 import '../widgets/neu.dart';
 
 /// Finished files, browsed by category folder (Video, Music, Compressed…).
@@ -29,6 +30,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.compact) return _buildCompact(context);
     final pad = widget.compact ? 20.0 : 36.0;
     final m = widget.manager;
     final neu = context.neu;
@@ -140,6 +142,135 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       DownloadTile(key: ValueKey(items[i].id), item: items[i], manager: m),
                 ),
               ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Phone layout, like the Files app: search, folders as a grouped list,
+  /// then recent files. A folder opens in place with a back button.
+  Widget _buildCompact(BuildContext context) {
+    const pad = 16.0;
+    final m = widget.manager;
+    final neu = context.neu;
+    return ListenableBuilder(
+      listenable: m,
+      builder: (context, _) {
+        final all = m.completed.toList();
+        final counts = <FileKind, int>{};
+        final sizes = <FileKind, int>{};
+        var totalBytes = 0;
+        for (final i in all) {
+          counts[i.kind] = (counts[i.kind] ?? 0) + 1;
+          sizes[i.kind] = (sizes[i.kind] ?? 0) + i.total;
+          totalBytes += i.total;
+        }
+        final q = _query.toLowerCase();
+        final searching = q.isNotEmpty;
+        final folder = _folder;
+        final List<DownloadItem> items = searching
+            ? all.where((i) => i.title.toLowerCase().contains(q) || i.filename.toLowerCase().contains(q)).toList()
+            : folder != null
+                ? all.where((i) => i.kind == folder).toList()
+                : all.take(8).toList();
+        // Folders with files first, then the empty ones, each in fixed order.
+        final kinds = [
+          ...FileKind.values.where((k) => (counts[k] ?? 0) > 0),
+          ...FileKind.values.where((k) => (counts[k] ?? 0) == 0),
+        ];
+
+        final header = folder == null
+            ? LargeTitle(
+                title: 'Library',
+                subtitle: Text(all.isEmpty ? 'No files yet' : '${all.length} file${all.length == 1 ? '' : 's'}  ·  ${formatBytes(totalBytes)}'),
+              )
+            : Row(children: [
+                GestureDetector(
+                  onTap: () => setState(() => _folder = null),
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 8, 10, 8),
+                    child: Row(children: [
+                      Icon(IconsaxPlusBroken.arrow_left_2, size: 20, color: neu.accent),
+                      const SizedBox(width: 2),
+                      Text('Library', style: TextStyle(fontSize: 16, color: neu.accent, fontWeight: FontWeight.w500)),
+                    ]),
+                  ),
+                ),
+              ]);
+
+        return CustomScrollView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(pad + 4, 14, pad, 0),
+              sliver: SliverToBoxAdapter(child: header),
+            ),
+            if (folder != null)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(pad + 4, 6, pad, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Row(children: [
+                    FolderIcon(color: folder.color, glyph: folder.icon, size: 44),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(folder.folder, style: Theme.of(context).textTheme.headlineMedium),
+                        Text(
+                          items.isEmpty ? 'Empty' : '${items.length} file${items.length == 1 ? '' : 's'}  ·  ${formatBytes(sizes[folder] ?? 0)}',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(pad, 18, pad, 0),
+              sliver: SliverToBoxAdapter(
+                child: NeuTextField(
+                  hint: folder == null ? 'Search files' : 'Search ${folder.folder}',
+                  height: 44,
+                  onChanged: (v) => setState(() => _query = v),
+                  prefix: Icon(IconsaxPlusBroken.search_normal_1, size: 18, color: neu.textTertiary),
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(pad, 0, pad, 28),
+              sliver: SliverList.list(children: [
+                if (!searching && folder == null)
+                  MobileSection(
+                    label: 'Folders',
+                    child: InsetGroup(dividerIndent: 66, children: [
+                      for (final k in kinds)
+                        FolderRow(
+                          kind: k,
+                          count: counts[k] ?? 0,
+                          bytes: sizes[k] ?? 0,
+                          onTap: () => setState(() => _folder = k),
+                        ),
+                    ]),
+                  ),
+                if (items.isNotEmpty)
+                  MobileSection(
+                    label: searching ? 'Results' : folder != null ? 'Files' : 'Recent',
+                    child: InsetGroup(children: [
+                      for (final i in items) DownloadRow(key: ValueKey(i.id), item: i, manager: m),
+                    ]),
+                  )
+                else if (searching || folder != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 60),
+                    child: EmptyState(
+                      icon: searching ? IconsaxPlusBroken.search_status : IconsaxPlusBroken.folder_open,
+                      title: searching ? 'No matches' : 'No files here yet',
+                      message: searching ? 'Try another name.' : 'Finished downloads of this type appear here.',
+                    ),
+                  ),
+              ]),
+            ),
           ],
         );
       },

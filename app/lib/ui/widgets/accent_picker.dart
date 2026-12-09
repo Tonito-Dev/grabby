@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/accent_engine.dart';
@@ -34,7 +33,7 @@ class _AccentPickerState extends State<AccentPicker> {
     final selected = AccentPreset.match(widget.value);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(spacing: 12, runSpacing: 12, children: [
+      Wrap(spacing: 8, runSpacing: 8, children: [
         for (final p in AccentPreset.values)
           _Swatch(
             color: AccentPalette.from(p.seed, brightness).accent,
@@ -106,26 +105,28 @@ class _Swatch extends StatelessWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           onTap: onTap,
-          child: Neu(
-            radius: 21,
-            depth: selected ? 0.6 : 0.8,
-            inset: selected,
-            padding: const EdgeInsets.all(5),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: selected ? color : Colors.transparent, width: 2),
+            ),
             child: Container(
-              width: 32,
-              height: 32,
+              width: 30,
+              height: 30,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: rainbow && !selected ? null : color,
                 gradient: rainbow && !selected ? const SweepGradient(colors: _hues) : null,
               ),
               child: selected
-                  ? Icon(IconsaxPlusBroken.tick_circle, size: 18, color: check)
+                  ? Icon(Icons.check_rounded, size: 18, color: check)
                   : rainbow
                       ? Center(
                           child: Container(
-                            width: 12,
-                            height: 12,
+                            width: 10,
+                            height: 10,
                             decoration: BoxDecoration(shape: BoxShape.circle, color: neu.background),
                           ),
                         )

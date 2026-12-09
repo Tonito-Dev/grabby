@@ -36,11 +36,14 @@ class DesktopShell {
     _window = window;
     if (window != null) {
       window.title = 'grabby';
-      window.minimumSize = const Size(420, 640).toNative();
+      // Developer preview of the phone layout:
+      //   flutter run -d macos --dart-define=PHONE_PREVIEW=true
+      const phonePreview = bool.fromEnvironment('PHONE_PREVIEW');
+      window.minimumSize = (phonePreview ? const Size(360, 640) : const Size(420, 640)).toNative();
       if (startHidden) {
         window.hide();
       } else {
-        window.setSize(const Size(1180, 800).toNative(), false);
+        window.setSize((phonePreview ? const Size(412, 880) : const Size(1180, 800)).toNative(), false);
         window.center();
         window.show();
       }

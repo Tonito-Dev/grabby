@@ -11,6 +11,7 @@ import '../theme/neu_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/download_table.dart';
 import '../widgets/download_tile.dart';
+import '../widgets/mobile_list.dart';
 import '../widgets/neu.dart';
 import 'add_download_sheet.dart';
 
@@ -56,6 +57,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.compact) return _buildCompact(context);
     final pad = widget.compact ? 20.0 : 36.0;
     return ListenableBuilder(
       listenable: m,
@@ -176,6 +178,99 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     );
   }
 
+  /// Phone layout: a slim header, a live transfer card only while something
+  /// is downloading, filter tabs, then grouped lists by state.
+  Widget _buildCompact(BuildContext context) {
+    const pad = 16.0;
+    return ListenableBuilder(
+      listenable: m,
+      builder: (context, _) {
+        final items = _visible();
+        final groups = <(String, List<DownloadItem>)>[
+          if (_filter == _Filter.all) ...[
+            ('Downloading', items.where((i) => i.status.isActive).toList()),
+            ('Completed', items.where((i) => i.status == DownloadStatus.completed).toList()),
+            ('Failed', items.where((i) => i.status == DownloadStatus.failed || i.status == DownloadStatus.canceled).toList()),
+          ] else
+            ('', items),
+        ].where((g) => g.$2.isNotEmpty).toList();
+
+        return CustomScrollView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(pad + 4, 14, pad, 0),
+              sliver: SliverToBoxAdapter(
+                child: LargeTitle(
+                  title: widget.category?.folder ?? 'Downloads',
+                  subtitle: Text(_summary()),
+                  trailing: [AddButton(onPressed: () => showAddDownload(context, m))],
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: ValueListenableBuilder<TransferStats>(
+                valueListenable: m.stats,
+                builder: (context, s, _) => AnimatedSize(
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOutCubic,
+                  child: s.active == 0
+                      ? const SizedBox(width: double.infinity)
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(pad, 18, pad, 0),
+                          child: _TransferCard(stats: s, manager: m),
+                        ),
+                ),
+              ),
+            ),
+            if (m.items.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(pad, 18, pad, 0),
+                sliver: SliverToBoxAdapter(
+                  child: NeuSegmented<_Filter>(
+                    height: 38,
+                    value: _filter,
+                    onChanged: (f) => setState(() => _filter = f),
+                    segments: {
+                      _Filter.all: 'All',
+                      _Filter.active: 'Active${_count(m.active)}',
+                      _Filter.done: 'Done',
+                      _Filter.failed: 'Failed${_count(m.failed)}',
+                    },
+                  ),
+                ),
+              ),
+            if (items.isEmpty)
+              SliverFillRemaining(hasScrollBody: false, child: _empty(context))
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(pad, 0, pad, 28),
+                sliver: SliverList.list(children: [
+                  for (final (label, list) in groups)
+                    MobileSection(
+                      label: label.isEmpty ? '${list.length} item${list.length == 1 ? '' : 's'}' : '$label  ·  ${list.length}',
+                      child: InsetGroup(children: [
+                        for (final i in list) DownloadRow(key: ValueKey(i.id), item: i, manager: m),
+                      ]),
+                    ),
+                ]),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _summary() {
+    final s = m.stats.value;
+    if (s.active == 0) {
+      final n = m.completed.length;
+      return n == 0 ? 'Nothing downloading' : '$n finished';
+    }
+    if (s.allPaused) return '${s.active} paused';
+    return '${s.active - s.paused} downloading';
+  }
+
   String _count(Iterable<DownloadItem> it) {
     final n = it.length;
     return n == 0 ? '' : ' $n';
@@ -193,7 +288,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       _Filter.failed => (IconsaxPlusBroken.tick_circle, 'No failed downloads', 'Downloads that stop with an error appear here.'),
     };
     return Padding(
-      padding: EdgeInsets.only(bottom: widget.compact ? 110 : 0),
+      padding: EdgeInsets.only(bottom: widget.compact ? 40 : 0),
       child: EmptyState(
         icon: icon,
         title: title,
@@ -387,4 +482,92 @@ class _CategoryChip extends StatelessWidget {
           ]),
         ),
       );
+}
+
+
+/// Phone: live overall speed and progress, with one pause/resume control.
+class _TransferCard extends StatelessWidget {
+  const _TransferCard({required this.stats, required this.manager});
+  final TransferStats stats;
+  final DownloadManager manager;
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    final s = stats;
+    final paused = s.allPaused;
+    final num = TextStyle(fontFeatures: const [FontFeature.tabularFigures()], color: neu.textPrimary);
+    return InsetGroup(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(paused ? 'PAUSED' : 'DOWNLOAD SPEED',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(color: paused ? neu.warning : null)),
+                const SizedBox(height: 4),
+                Text(
+                  paused ? '${(s.progress * 100).round()}%' : formatSpeed(s.speed),
+                  style: num.copyWith(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1),
+                ),
+              ]),
+            ),
+            _PillButton(
+              icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+              label: paused ? 'Resume all' : 'Pause all',
+              onTap: paused ? manager.resumeAll : manager.pauseAll,
+            ),
+          ]),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: SizedBox(
+              height: 6,
+              child: LinearProgressIndicator(
+                value: s.total > 0 ? s.progress : null,
+                color: paused ? neu.warning : neu.accent,
+                backgroundColor: neu.shadowDark.withValues(alpha: neu.isDark ? 0.9 : 0.45),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Text('${formatBytes(s.received)} of ${formatBytes(s.total)}',
+                style: num.copyWith(fontSize: 12.5, color: neu.textTertiary)),
+            const Spacer(),
+            Text('${s.active} file${s.active == 1 ? '' : 's'}${!paused && s.total > 0 ? '  ·  ${(s.progress * 100).round()}%' : ''}',
+                style: num.copyWith(fontSize: 12.5, color: neu.textTertiary)),
+          ]),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _PillButton extends StatelessWidget {
+  const _PillButton({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: neu.accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 17, color: neu.accent),
+          const SizedBox(width: 6),
+          Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: neu.accent)),
+        ]),
+      ),
+    );
+  }
 }

@@ -10,6 +10,7 @@ import '../theme/accent_engine.dart';
 import '../widgets/accent_picker.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
+import '../widgets/mobile_list.dart';
 import '../widgets/neu.dart';
 
 const kAppVersion = '2.0.0';
@@ -29,7 +30,7 @@ class SettingsScreen extends StatelessWidget {
       listenable: s,
       builder: (context, _) => ListView(
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: EdgeInsets.fromLTRB(pad, compact ? 16 : 36, pad, compact ? 130 : 40),
+        padding: EdgeInsets.fromLTRB(pad, compact ? 16 : 36, pad, compact ? 30 : 40),
         children: [
           const LargeTitle(title: 'Settings'),
           const SizedBox(height: 26),
@@ -218,19 +219,7 @@ class _Group extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final neu = context.neu;
-    return Neu(
-      radius: 24,
-      depth: 0.9,
-      child: Column(children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) Divider(height: 1, indent: 66, endIndent: 18, color: neu.shadowDark.withValues(alpha: 0.45)),
-          children[i],
-        ],
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => InsetGroup(dividerIndent: 66, children: children);
 }
 
 class _Row extends StatelessWidget {

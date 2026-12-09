@@ -13,7 +13,10 @@ import '../models/download_item.dart';
 class DownloadStore {
   DownloadStore._(this._file);
 
-  final File _file;
+  /// A store that never touches the disk (screenshots and tests).
+  DownloadStore.memory() : _file = null;
+
+  final File? _file;
   Timer? _debounce;
   List<DownloadItem> Function()? _snapshot;
 
@@ -24,9 +27,11 @@ class DownloadStore {
   }
 
   Future<List<DownloadItem>> load() async {
+    final file = _file;
+    if (file == null) return [];
     try {
-      if (!await _file.exists()) return [];
-      final raw = jsonDecode(await _file.readAsString());
+      if (!await file.exists()) return [];
+      final raw = jsonDecode(await file.readAsString());
       if (raw is! List) return [];
       return [
         for (final e in raw)
@@ -39,6 +44,7 @@ class DownloadStore {
 
   /// Schedules a save of whatever [snapshot] returns at write time.
   void scheduleSave(List<DownloadItem> Function() snapshot) {
+    if (_file == null) return;
     _snapshot = snapshot;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 800), flush);
@@ -48,10 +54,11 @@ class DownloadStore {
     _debounce?.cancel();
     _debounce = null;
     final snapshot = _snapshot;
-    if (snapshot == null) return;
+    final file = _file;
+    if (snapshot == null || file == null) return;
     final data = jsonEncode([for (final i in snapshot()) i.toJson()]);
-    final tmp = File('${_file.path}.tmp');
+    final tmp = File('${file.path}.tmp');
     await tmp.writeAsString(data, flush: true);
-    await tmp.rename(_file.path);
+    await tmp.rename(file.path);
   }
 }

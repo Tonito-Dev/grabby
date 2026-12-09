@@ -85,6 +85,18 @@ class DownloadManager extends ChangeNotifier {
       (i) => i.status == DownloadStatus.failed || i.status == DownloadStatus.canceled);
   DownloadItem? byId(String id) => _byId[id];
 
+  /// A manager showing [items] without starting any engine (screenshots).
+  @visibleForTesting
+  factory DownloadManager.preview(SettingsController settings, List<DownloadItem> items) {
+    final m = DownloadManager._(settings, DownloadStore.memory());
+    for (final i in items) {
+      m._items.add(i);
+      m._byId[i.id] = i;
+    }
+    m._refreshStats();
+    return m;
+  }
+
   static Future<DownloadManager> create(SettingsController settings) async {
     final store = await DownloadStore.open();
     final manager = DownloadManager._(settings, store);
