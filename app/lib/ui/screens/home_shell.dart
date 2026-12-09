@@ -317,7 +317,7 @@ class _ActiveBadge extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text('${s.active}',
-                    style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    style: TextStyle(color: context.neu.onAccent, fontSize: 11.5, fontWeight: FontWeight.w700)),
               ),
       );
 }

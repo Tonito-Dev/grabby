@@ -15,7 +15,7 @@ import '../widgets/neu.dart';
 /// Opens the "New download" flow: a sheet on phones, a dialog on wide screens.
 Future<void> showAddDownload(BuildContext context, DownloadManager manager, {String? url}) {
   final wide = MediaQuery.sizeOf(context).width >= 760;
-  final body = AddDownloadView(manager: manager, initialUrl: url);
+  final body = AddDownloadView(manager: manager, initialUrl: url, asDialog: wide);
   if (wide) {
     return showDialog<void>(
       context: context,
@@ -40,10 +40,11 @@ Future<void> showAddDownload(BuildContext context, DownloadManager manager, {Str
 }
 
 class AddDownloadView extends StatefulWidget {
-  const AddDownloadView({super.key, required this.manager, this.initialUrl});
+  const AddDownloadView({super.key, required this.manager, this.initialUrl, this.asDialog = false});
 
   final DownloadManager manager;
   final String? initialUrl;
+  final bool asDialog;
 
   @override
   State<AddDownloadView> createState() => _AddDownloadViewState();
@@ -134,12 +135,12 @@ class _AddDownloadViewState extends State<AddDownloadView> {
     if (info == null || format == null || _starting) return;
     setState(() => _starting = true);
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final parent = navigator.context;
     try {
       await widget.manager.add(info, format);
       HapticFeedback.mediumImpact();
       navigator.pop();
-      messenger?.showSnackBar(SnackBar(content: Text('Downloading "${format.filename}"')));
+      if (parent.mounted) showToast(parent, 'Downloading "${format.filename}"');
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -160,10 +161,9 @@ class _AddDownloadViewState extends State<AddDownloadView> {
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const SizedBox(height: 10),
-        const SheetGrabber(),
+        if (!widget.asDialog) ...[const SizedBox(height: 10), const SheetGrabber()],
         Padding(
-          padding: const EdgeInsets.fromLTRB(22, 18, 14, 4),
+          padding: EdgeInsets.fromLTRB(22, widget.asDialog ? 22 : 18, 14, 4),
           child: Row(children: [
             Expanded(child: Text('New download', style: theme.textTheme.headlineSmall)),
             IconButton(
@@ -242,10 +242,10 @@ class _AddDownloadViewState extends State<AddDownloadView> {
               onPressed: _starting ? null : _download,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (_starting)
-                  const SizedBox(
+                  SizedBox(
                     width: 18,
                     height: 18,
-                    child: CupertinoActivityIndicator(color: Colors.white),
+                    child: CupertinoActivityIndicator(color: neu.onAccent),
                   )
                 else
                   const Icon(IconsaxPlusBroken.import_1, size: 20),
@@ -508,8 +508,8 @@ class _FormatOption extends StatelessWidget {
                           gradient: neu.accentGradient,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Text('BEST',
-                            style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.6)),
+                        child: Text('BEST',
+                            style: TextStyle(color: neu.onAccent, fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.6)),
                       ),
                     ],
                   ]),
@@ -533,7 +533,7 @@ class _FormatOption extends StatelessWidget {
                   gradient: selected ? neu.accentGradient : null,
                   border: selected ? null : Border.all(color: neu.textTertiary.withValues(alpha: 0.6), width: 1.5),
                 ),
-                child: selected ? const Icon(Icons.check_rounded, size: 15, color: Colors.white) : null,
+                child: selected ? Icon(Icons.check_rounded, size: 15, color: neu.onAccent) : null,
               ),
             ]),
           ),

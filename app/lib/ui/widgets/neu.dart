@@ -211,12 +211,12 @@ class _NeuButtonState extends State<NeuButton> {
       child: IconTheme.merge(
         data: IconThemeData(
           color: widget.accent
-              ? Colors.white
+              ? neu.onAccent
               : (widget.selected ? neu.accent : neu.textSecondary),
         ),
         child: DefaultTextStyle.merge(
           style: TextStyle(
-            color: widget.accent ? Colors.white : neu.textPrimary,
+            color: widget.accent ? neu.onAccent : neu.textPrimary,
             fontWeight: FontWeight.w600,
             fontSize: 15,
             letterSpacing: -0.2,

@@ -342,10 +342,12 @@ Future<bool> confirm(
 void showToast(BuildContext context, String message, {String? actionLabel, VoidCallback? onAction}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
+  final width = MediaQuery.sizeOf(context).width;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text(message),
+      width: width >= 760 ? 440 : null,
       duration: const Duration(seconds: 3),
       action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
     ));

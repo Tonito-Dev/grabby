@@ -17,6 +17,7 @@ class NeuTheme extends ThemeExtension<NeuTheme> {
     required this.textTertiary,
     required this.accent,
     required this.accentAlt,
+    required this.onAccent,
     required this.success,
     required this.warning,
     required this.danger,
@@ -32,6 +33,9 @@ class NeuTheme extends ThemeExtension<NeuTheme> {
   final Color textTertiary;
   final Color accent;
   final Color accentAlt;
+
+  /// Text and icons drawn on the accent gradient.
+  final Color onAccent;
   final Color success;
   final Color warning;
   final Color danger;
@@ -51,8 +55,9 @@ class NeuTheme extends ThemeExtension<NeuTheme> {
     textPrimary: Color(0xFF1C2230),
     textSecondary: Color(0xFF5F6878),
     textTertiary: Color(0xFF9AA2B1),
-    accent: Color(0xFF7458FF),
-    accentAlt: Color(0xFF4F8DFF),
+    accent: Color(0xFF0E9F8A),
+    accentAlt: Color(0xFF127FBF),
+    onAccent: Color(0xFFFFFFFF),
     success: Color(0xFF1FB97A),
     warning: Color(0xFFF2A33A),
     danger: Color(0xFFF0506E),
@@ -67,8 +72,9 @@ class NeuTheme extends ThemeExtension<NeuTheme> {
     textPrimary: Color(0xFFEDF0F5),
     textSecondary: Color(0xFFA3ABB9),
     textTertiary: Color(0xFF6B7383),
-    accent: Color(0xFF8C75FF),
-    accentAlt: Color(0xFF5E9BFF),
+    accent: Color(0xFF36E2C8),
+    accentAlt: Color(0xFF33B5F2),
+    onAccent: Color(0xFF062421),
     success: Color(0xFF34D399),
     warning: Color(0xFFFBBF24),
     danger: Color(0xFFFB7185),
@@ -92,6 +98,7 @@ class NeuTheme extends ThemeExtension<NeuTheme> {
       textTertiary: c(textTertiary, other.textTertiary),
       accent: c(accent, other.accent),
       accentAlt: c(accentAlt, other.accentAlt),
+      onAccent: c(onAccent, other.onAccent),
       success: c(success, other.success),
       warning: c(warning, other.warning),
       danger: c(danger, other.danger),
@@ -167,7 +174,7 @@ ThemeData buildTheme(Brightness brightness) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: neu.isDark ? const Color(0xFF2C323C) : const Color(0xFF1C2230),
       contentTextStyle: t(14, FontWeight.w500, Colors.white),
-      actionTextColor: neu.isDark ? neu.accent : const Color(0xFFB4A6FF),
+      actionTextColor: neu.isDark ? neu.accent : const Color(0xFF5FE3CC),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       elevation: 0,
     ),
