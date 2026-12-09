@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -48,6 +49,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0;
+  double _dir = 1; // +1 moving right, -1 moving left
   FileKind? _category;
   String? _lastClipboard;
   StreamSubscription<String?>? _addSub;
@@ -153,16 +155,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       LibraryScreen(key: const PageStorageKey('library'), manager: m, compact: !wide),
       SettingsScreen(key: const PageStorageKey('settings'), settings: widget.settings, manager: m, compact: !wide),
     ];
+    // Pages slide in from the side of the tab you moved to.
     final page = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 340),
+      reverseDuration: const Duration(milliseconds: 220),
       switchInCurve: Curves.easeOutCubic,
-      transitionBuilder: (child, anim) => FadeTransition(
-        opacity: anim,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(0, 0.015), end: Offset.zero).animate(anim),
-          child: child,
-        ),
-      ),
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, anim) {
+        final incoming = child.key == ValueKey(_tab);
+        final dx = (incoming ? 0.06 : -0.06) * _dir;
+        return FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween(begin: Offset(dx, 0), end: Offset.zero).animate(anim),
+            child: ScaleTransition(scale: Tween(begin: 0.985, end: 1.0).animate(anim), child: child),
+          ),
+        );
+      },
       child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
     );
 
@@ -206,7 +215,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       child: _TabBar(
                         tab: _tab,
                         manager: m,
-                        onTab: (i) => setState(() => _tab = i),
+                        onTab: (i) => setState(() {
+                          _dir = i >= _tab ? 1 : -1;
+                          _tab = i;
+                        }),
                         onAdd: () => showAddDownload(context, m),
                       ),
                     ),
@@ -491,7 +503,7 @@ class _SpeedFooter extends StatelessWidget {
 }
 
 /// Floating phone tab bar with a raised download button in the middle.
-class _TabBar extends StatelessWidget {
+class _TabBar extends StatefulWidget {
   const _TabBar({required this.tab, required this.manager, required this.onTab, required this.onAdd});
 
   final int tab;
@@ -500,65 +512,114 @@ class _TabBar extends StatelessWidget {
   final VoidCallback onAdd;
 
   @override
+  State<_TabBar> createState() => _TabBarState();
+}
+
+class _TabBarState extends State<_TabBar> with SingleTickerProviderStateMixin {
+  // Moves the glass lens between tabs; it stretches mid-way like a drop.
+  late final AnimationController _move = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+    value: 1,
+  );
+  late double _from = widget.tab.toDouble();
+  late double _to = widget.tab.toDouble();
+  bool _addDown = false;
+
+  static const _spring = Cubic(0.3, 1.35, 0.55, 1);
+
+  @override
+  void didUpdateWidget(_TabBar old) {
+    super.didUpdateWidget(old);
+    if (old.tab != widget.tab) {
+      _from = _position;
+      _to = widget.tab.toDouble();
+      _move.forward(from: 0);
+    }
+  }
+
+  double get _position => _from + (_to - _from) * _spring.transform(_move.value);
+
+  @override
+  void dispose() {
+    _move.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final neu = context.neu;
     final bottom = MediaQuery.paddingOf(context).bottom;
+
     Widget item(int i) {
-      final selected = tab == i;
+      final selected = widget.tab == i;
+      final color = selected ? neu.accent : neu.textTertiary;
       return Expanded(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (!selected) HapticFeedback.selectionClick();
-            onTab(i);
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            height: double.infinity,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              color: selected
-                  ? (neu.isDark ? Colors.white.withValues(alpha: 0.10) : Colors.white.withValues(alpha: 0.75))
-                  : Colors.transparent,
-            ),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-            Stack(clipBehavior: Clip.none, children: [
-              Icon(_tabs[i].$1, size: 24, color: selected ? neu.accent : neu.textTertiary),
-              if (i == 0)
-                Positioned(
-                  right: -6,
-                  top: -4,
-                  child: ValueListenableBuilder<TransferStats>(
-                    valueListenable: manager.stats,
-                    builder: (context, s, _) => s.active == 0
-                        ? const SizedBox.shrink()
-                        : Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              gradient: neu.accentGradient,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: neu.surface, width: 1.5),
-                            ),
-                          ),
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: _tabs[i].$2,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (!selected) HapticFeedback.selectionClick();
+              widget.onTab(i);
+            },
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Stack(clipBehavior: Clip.none, children: [
+                // Pops when the tab becomes selected.
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(selected),
+                  tween: Tween(begin: selected ? 0.75 : 1.0, end: 1.0),
+                  duration: const Duration(milliseconds: 460),
+                  curve: selected ? Curves.elasticOut : Curves.easeOut,
+                  builder: (context, v, child) => Transform.scale(scale: v, child: child),
+                  child: TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(end: color),
+                    duration: const Duration(milliseconds: 240),
+                    builder: (context, c, _) => Icon(_tabs[i].$1, size: 24, color: c),
                   ),
                 ),
-            ]),
-            const SizedBox(height: 5),
-            Text(_tabs[i].$2,
+                if (i == 0)
+                  Positioned(
+                    right: -6,
+                    top: -4,
+                    child: ValueListenableBuilder<TransferStats>(
+                      valueListenable: widget.manager.stats,
+                      builder: (context, s, _) => AnimatedScale(
+                        scale: s.active == 0 ? 0 : 1,
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOutBack,
+                        child: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: neu.accent,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: neu.background, width: 1.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 5),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 240),
                 style: TextStyle(
+                  fontFamily: 'Geist',
                   fontSize: 11,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected ? neu.accent : neu.textTertiary,
-                )),
-          ]),
+                  color: color,
+                ),
+                child: Text(_tabs[i].$2),
+              ),
+            ]),
           ),
         ),
       );
     }
 
-    // iOS-style: a floating pill of tabs, with the main action beside it.
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottom > 0 ? bottom : 16),
       child: Row(children: [
@@ -567,37 +628,83 @@ class _TabBar extends StatelessWidget {
             height: 66,
             radius: 33,
             padding: const EdgeInsets.all(5),
-            child: Row(children: [item(0), item(1), item(2)]),
+            child: LayoutBuilder(builder: (context, c) {
+              final w = c.maxWidth / _tabs.length;
+              return Stack(children: [
+                AnimatedBuilder(
+                  animation: _move,
+                  builder: (context, _) {
+                    final t = _move.value;
+                    // Stretch while travelling, back to round at rest.
+                    final stretch = 1 + 0.38 * (t < 1 ? math.sin(math.pi * t) : 0) * (_to - _from).abs().clamp(0, 1);
+                    final lensW = w * stretch;
+                    final left = _position * w - (lensW - w) / 2;
+                    return Positioned(
+                      left: left,
+                      top: 0,
+                      bottom: 0,
+                      width: lensW,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(28),
+                          color: neu.isDark ? Colors.white.withValues(alpha: 0.11) : Colors.white.withValues(alpha: 0.8),
+                          border: Border.all(
+                            color: neu.isDark ? Colors.white.withValues(alpha: 0.12) : Colors.white,
+                            width: 0.8,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: neu.isDark ? 0.25 : 0.06),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                Row(children: [for (var i = 0; i < _tabs.length; i++) item(i)]),
+              ]);
+            }),
           ),
         ),
         const SizedBox(width: 12),
         Tooltip(
           message: 'New download',
           child: GestureDetector(
-            onTap: () {
+            onTapDown: (_) => setState(() => _addDown = true),
+            onTapCancel: () => setState(() => _addDown = false),
+            onTapUp: (_) {
+              setState(() => _addDown = false);
               HapticFeedback.lightImpact();
-              onAdd();
+              widget.onAdd();
             },
-            child: Glass(
-              circle: true,
-              width: 66,
-              height: 66,
-              child: Center(
-                child: Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: context.neu.accent,
-                    boxShadow: [
-                      BoxShadow(
-                        color: context.neu.accent.withValues(alpha: 0.35),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+            child: AnimatedScale(
+              scale: _addDown ? 0.9 : 1,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutBack,
+              child: Glass(
+                circle: true,
+                width: 66,
+                height: 66,
+                child: Center(
+                  child: Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: neu.accent,
+                      boxShadow: [
+                        BoxShadow(
+                          color: neu.accent.withValues(alpha: _addDown ? 0.2 : 0.35),
+                          blurRadius: _addDown ? 6 : 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Icon(IconsaxPlusBroken.arrow_down, size: 24, color: neu.onAccent),
                   ),
-                  child: Icon(IconsaxPlusBroken.arrow_down, size: 24, color: context.neu.onAccent),
                 ),
               ),
             ),

@@ -19,7 +19,7 @@ class MediaInfo {
   final List<MediaFormat> formats;
 }
 
-enum FormatType { video, audio, file }
+enum FormatType { video, audio, image, file }
 
 /// One downloadable choice, such as "1080p MP4" or "Audio M4A 128 kbps".
 class MediaFormat {
@@ -35,6 +35,7 @@ class MediaFormat {
     this.detail,
     this.acceptsRanges = false,
     this.recommended = false,
+    this.headers = const {},
   });
 
   final String id;
@@ -58,4 +59,7 @@ class MediaFormat {
   final int? size;
   final bool acceptsRanges;
   final bool recommended;
+
+  /// Request headers the host needs (cookies, referer), if any.
+  final Map<String, String> headers;
 }

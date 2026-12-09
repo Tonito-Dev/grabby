@@ -72,10 +72,12 @@ class DownloadRow extends StatelessWidget {
   final DownloadManager manager;
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-        child: ListenableBuilder(
-          listenable: item,
-          builder: (context, _) => _DownloadRowBody(item: item, manager: manager),
+  Widget build(BuildContext context) => Appear(
+        child: RepaintBoundary(
+          child: ListenableBuilder(
+            listenable: item,
+            builder: (context, _) => _DownloadRowBody(item: item, manager: manager),
+          ),
         ),
       );
 }
@@ -334,4 +336,23 @@ class AddButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Fades and lifts its child in once, when it first appears.
+class Appear extends StatelessWidget {
+  const Appear({super.key, required this.child, this.delay = Duration.zero});
+  final Widget child;
+  final Duration delay;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 360) + delay,
+        curve: Interval(delay.inMilliseconds / (360 + delay.inMilliseconds), 1, curve: Curves.easeOutCubic),
+        builder: (context, t, child) => Opacity(
+          opacity: t,
+          child: Transform.translate(offset: Offset(0, (1 - t) * 12), child: child),
+        ),
+        child: child,
+      );
 }

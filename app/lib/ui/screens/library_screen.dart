@@ -244,12 +244,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   MobileSection(
                     label: 'Folders',
                     child: InsetGroup(dividerIndent: 66, children: [
-                      for (final k in kinds)
-                        FolderRow(
+                      for (final (n, k) in kinds.indexed)
+                        Appear(
+                          delay: Duration(milliseconds: 30 * n),
+                          child: FolderRow(
                           kind: k,
                           count: counts[k] ?? 0,
                           bytes: sizes[k] ?? 0,
                           onTap: () => setState(() => _folder = k),
+                        ),
                         ),
                     ]),
                   ),

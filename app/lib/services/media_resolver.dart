@@ -7,6 +7,7 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../core/format.dart';
 import '../core/platform.dart';
 import '../models/media_info.dart';
+import 'social_extractors.dart';
 
 /// A user agent that file hosts treat like a regular browser.
 const kUserAgent =
@@ -61,7 +62,28 @@ class MediaResolver {
       }
     }
     if (isYouTube(url)) return _resolveYouTube(url);
-    return _probeDirect(url, headers: headers);
+
+    final site = await SocialExtractors.forSite(url);
+    if (site != null) return site;
+    if (SocialExtractors.isInstagram(url)) {
+      // Instagram only shows posts to signed-in users, so there is nothing
+      // public to read. Try the page's preview tags; usually they are absent.
+      final og = await SocialExtractors.openGraph(url).catchError((_) => null);
+      if (og != null) return og;
+      throw Exception(
+          'Instagram only shows this post to signed-in users, so grabby cannot download it. '
+          'On a computer with yt-dlp installed, Instagram links work.');
+    }
+
+    final direct = await _probeDirect(url, headers: headers);
+    // A web page rather than a file: look for the video or image it shows.
+    if (direct.formats.first.type == FormatType.file &&
+        (direct.formats.first.detail ?? '').startsWith('text/html')) {
+      final og = await SocialExtractors.openGraph(url).catchError((_) => null);
+      if (og != null) return og;
+      throw Exception('No video or image found on this page.');
+    }
+    return direct;
   }
 
   // ── yt-dlp (desktop) ──────────────────────────────────────────────────
@@ -289,6 +311,7 @@ class MediaResolver {
     if (mime != null) {
       if (mime.startsWith('video/')) return FormatType.video;
       if (mime.startsWith('audio/')) return FormatType.audio;
+      if (mime.startsWith('image/')) return FormatType.image;
     }
     return FormatType.file;
   }

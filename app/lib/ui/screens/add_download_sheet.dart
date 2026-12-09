@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/platform.dart';
+import '../../models/download_item.dart';
 import '../../models/file_kind.dart';
 import '../../models/media_info.dart';
 import '../../services/download_manager.dart';
@@ -68,7 +69,12 @@ class _AddDownloadViewState extends State<AddDownloadView> {
   @override
   void initState() {
     super.initState();
-    if ((widget.initialUrl ?? '').isNotEmpty) _resolve();
+    if ((widget.initialUrl ?? '').isNotEmpty) {
+      // Resolve after the first frame: FocusScope is not reachable in initState.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _resolve();
+      });
+    }
   }
 
   @override
@@ -107,7 +113,11 @@ class _AddDownloadViewState extends State<AddDownloadView> {
       if (!mounted || request != _request) return;
       setState(() {
         _info = info;
-        _selected = info.formats.firstWhere((f) => f.recommended, orElse: () => info.formats.first);
+        final photos = info.formats.where((f) => f.type == FormatType.image).toList();
+        final hasVideo = info.formats.any((f) => f.type == FormatType.video);
+        _selected = !hasVideo && photos.length > 1
+            ? allPhotosFormat(photos)
+            : info.formats.firstWhere((f) => f.recommended, orElse: () => info.formats.first);
         _phase = _Phase.ready;
         _noYtdlpHint = hint;
       });
@@ -140,7 +150,14 @@ class _AddDownloadViewState extends State<AddDownloadView> {
     final navigator = Navigator.of(context);
     final parent = navigator.context;
     try {
-      final item = await widget.manager.add(info, format);
+      final DownloadItem item;
+      if (format.id == kAllPhotosId) {
+        final photos = info.formats.where((f) => f.type == FormatType.image).toList();
+        final items = [for (final p in photos) await widget.manager.add(info, p)];
+        item = items.first;
+      } else {
+        item = await widget.manager.add(info, format);
+      }
       HapticFeedback.mediumImpact();
       navigator.pop();
       if (parent.mounted) {
@@ -337,6 +354,19 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
+/// A pseudo-format meaning "download every photo in this post".
+const kAllPhotosId = '__all_photos';
+
+MediaFormat allPhotosFormat(List<MediaFormat> photos) => MediaFormat(
+      id: kAllPhotosId,
+      type: FormatType.image,
+      label: 'All ${photos.length} photos',
+      detail: 'Saved as separate files',
+      extension: photos.first.extension,
+      filename: photos.first.filename,
+      recommended: true,
+    );
+
 class _Result extends StatelessWidget {
   const _Result({
     super.key,
@@ -358,6 +388,7 @@ class _Result extends StatelessWidget {
     final videos = info.formats.where((f) => f.type == FormatType.video).toList();
     final audio = info.formats.where((f) => f.type == FormatType.audio).toList();
     final files = info.formats.where((f) => f.type == FormatType.file).toList();
+    final photos = info.formats.where((f) => f.type == FormatType.image).toList();
     final dpr = MediaQuery.devicePixelRatioOf(context);
 
     return ListView(
@@ -432,7 +463,14 @@ class _Result extends StatelessWidget {
           ]),
         ],
         if (videos.isNotEmpty) ..._section(context, 'Video', videos, IconsaxPlusBroken.video),
-        if (audio.isNotEmpty) ..._section(context, 'Audio only', audio, IconsaxPlusBroken.music),
+        if (audio.isNotEmpty) ..._section(context, 'Music', audio, IconsaxPlusBroken.music),
+        if (photos.isNotEmpty)
+          ..._section(
+            context,
+            photos.length > 1 ? 'Photos · ${photos.length}' : 'Photo',
+            [if (photos.length > 1) allPhotosFormat(photos), ...photos],
+            IconsaxPlusBroken.gallery,
+          ),
         if (files.isNotEmpty) ..._section(context, 'File', files, IconsaxPlusBroken.document_download),
       ],
     );
@@ -442,7 +480,7 @@ class _Result extends StatelessWidget {
         const SizedBox(height: 20),
         SectionLabel(title),
         for (final f in formats) ...[
-          _FormatOption(format: f, icon: icon, selected: identical(f, selected), onTap: () => onSelect(f)),
+          _FormatOption(format: f, icon: icon, selected: f.id == selected?.id, onTap: () => onSelect(f)),
           const SizedBox(height: 12),
         ],
       ];
@@ -468,6 +506,7 @@ class _FormatOption extends StatelessWidget {
     final color = switch (format.type) {
       FormatType.video => FileKind.video.color,
       FormatType.audio => FileKind.audio.color,
+      FormatType.image => FileKind.image.color,
       FormatType.file => FileKind.fromFilename(format.filename).color,
     };
     return GestureDetector(

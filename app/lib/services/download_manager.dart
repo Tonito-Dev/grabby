@@ -185,7 +185,7 @@ class DownloadManager extends ChangeNotifier {
       formatId: format.ytdlpFormat,
       // Video sites show the chosen quality; plain files show their type.
       qualityLabel: info.isVideoSite ? (format.detail ?? format.label) : null,
-      headers: headers,
+      headers: {...format.headers, ...headers},
       total: format.size ?? 0,
       chunks: !useYtdlp && ranges ? settings.connections : 1,
     );
