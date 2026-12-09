@@ -1,90 +1,93 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/neu_theme.dart';
 
-/// grabby's mark: a lowercase "g" whose stem runs down into a download
-/// arrow, on an Apple-style continuous-corner tile. Drawn as vectors so it
-/// stays sharp everywhere; the launcher and tray icons are rendered from
-/// this same painter (see tool/render_icons_test.dart).
+/// grabby's original mark (a fast "G" with speed lines and a download
+/// badge), redrawn as flat vectors. No background tile: the gap around the
+/// badge is cut out with real transparency, so the mark sits cleanly on any
+/// background. Coordinates follow the original 1254 px artwork, framed by a
+/// square around the drawing. Exported PNGs and app icons are rendered from
+/// this painter by tool/render_icons_test.dart.
 class GrabbyMarkPainter extends CustomPainter {
-  const GrabbyMarkPainter({
-    required this.tile,
-    required this.glyph,
-    Color? arrow,
-    this.tileVisible = true,
-  }) : arrow = arrow ?? glyph;
+  const GrabbyMarkPainter({required this.letter, required this.badge, required this.trail});
 
-  final Color tile;
-  final Color glyph;
+  /// The G and its speed lines.
+  final Color letter;
 
-  /// Colour of the descender arrow; the "g" itself uses [glyph].
-  final Color arrow;
-  final bool tileVisible;
+  /// The download arrow and tray.
+  final Color badge;
+
+  /// The two faint outer speed lines.
+  final Color trail;
+
+  /// Square around the artwork in source coordinates.
+  static const Rect _frame = Rect.fromLTWH(208, 229, 800, 800);
 
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.shortestSide;
-    canvas.save();
-    canvas.translate((size.width - s) / 2, (size.height - s) / 2);
+    final bounds = Offset((size.width - s) / 2, (size.height - s) / 2) & Size.square(s);
+    canvas.saveLayer(bounds, Paint());
+    canvas.translate(bounds.left, bounds.top);
+    canvas.scale(s / _frame.width);
+    canvas.translate(-_frame.left, -_frame.top);
 
-    if (tileVisible) {
-      canvas.drawRSuperellipse(
-        RSuperellipse.fromRectAndRadius(Offset.zero & Size.square(s), Radius.circular(s * 0.235)),
-        Paint()..color = tile,
-      );
-    }
-
-    final stroke = s * 0.084;
-    final pen = Paint()
-      ..color = glyph
+    Paint pen(Color c, double w) => Paint()
+      ..color = c
       ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
+      ..strokeWidth = w
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    // Bowl of a single-storey "g".
-    final bowl = Offset(s * 0.435, s * 0.352);
-    final r = s * 0.142;
-    canvas.drawCircle(bowl, r, pen);
+    // Speed lines first, so the G sits over their right ends.
+    final faint = pen(trail, 22);
+    canvas.drawLine(const Offset(344, 403), const Offset(495, 403), faint);
+    canvas.drawLine(const Offset(344, 813), const Offset(495, 813), faint);
+    canvas.drawCircle(const Offset(276, 471), 16, Paint()..color = letter);
+    canvas.drawLine(const Offset(335, 478), const Offset(495, 478), pen(letter, 40));
+    canvas.drawLine(const Offset(242, 563), const Offset(495, 563), pen(letter, 42));
+    canvas.drawLine(const Offset(288, 655), const Offset(495, 655), pen(letter, 30));
+    canvas.drawLine(const Offset(262, 735), const Offset(495, 735), pen(letter, 40));
 
-    // Stem from the top of the bowl; its descender is the download arrow.
-    final stemX = bowl.dx + r;
-    final top = bowl.dy - r;
-    final tip = s * 0.79;
-    canvas.drawLine(Offset(stemX, top), Offset(stemX, bowl.dy + r), pen);
-
-    // The arrow starts square where the bowl ends, so the "g" stays one
-    // colour and the descender becomes the download arrow.
-    final arrowPen = Paint()
-      ..color = arrow
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.butt
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawLine(Offset(stemX, bowl.dy + r), Offset(stemX, tip), arrowPen);
-    arrowPen.strokeCap = StrokeCap.round;
-
-    final wing = s * 0.122;
+    // The G: top terminal, round back, lower bowl, then the crossbar.
+    const c = Offset(690, 612);
+    const r = 215.0;
     canvas.drawPath(
       Path()
-        ..moveTo(stemX - wing, tip - wing)
-        ..lineTo(stemX, tip)
-        ..lineTo(stemX + wing, tip - wing),
-      arrowPen,
+        ..moveTo(895, 397)
+        ..lineTo(c.dx, c.dy - r)
+        ..arcTo(Rect.fromCircle(center: c, radius: r), -math.pi / 2, -math.pi * 1.39, false)
+        ..lineTo(902, 606)
+        ..lineTo(724, 606),
+      pen(letter, 114),
     );
+
+    // Download badge, with a transparent gap cut around it.
+    final arrow = Path()
+      ..moveTo(897, 690)
+      ..lineTo(897, 845)
+      ..moveTo(848, 798)
+      ..lineTo(897, 847)
+      ..lineTo(946, 798);
+    final tray = Path()
+      ..moveTo(818, 868)
+      ..lineTo(818, 900)
+      ..lineTo(978, 900)
+      ..lineTo(978, 868);
+    final cut = pen(const Color(0xFF000000), 76)..blendMode = BlendMode.clear;
+    canvas.drawPath(arrow, cut);
+    canvas.drawPath(tray, cut..strokeWidth = 66);
+    canvas.drawPath(arrow, pen(badge, 46));
+    canvas.drawPath(tray, pen(badge, 36));
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(GrabbyMarkPainter old) =>
-      old.tile != tile || old.glyph != glyph || old.arrow != arrow || old.tileVisible != tileVisible;
+      old.letter != letter || old.badge != badge || old.trail != trail;
 }
-
-/// Brand colours: midnight tile, white "g", mint arrow. Fixed in both
-/// themes, like an app icon.
-const kBrandTile = Color(0xFF161B24);
-const kBrandGlyph = Color(0xFFFFFFFF);
-const kBrandArrow = Color(0xFF3EE6C8);
 
 class GrabbyMark extends StatelessWidget {
   const GrabbyMark({super.key, this.size = 32});
@@ -92,10 +95,16 @@ class GrabbyMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Follows the theme engine: G in the accent, badge in the text colour.
+    final neu = context.neu;
     return RepaintBoundary(
       child: CustomPaint(
         size: Size.square(size),
-        painter: const GrabbyMarkPainter(tile: kBrandTile, glyph: kBrandGlyph, arrow: kBrandArrow),
+        painter: GrabbyMarkPainter(
+          letter: neu.accent,
+          badge: neu.textPrimary,
+          trail: neu.textTertiary.withValues(alpha: 0.6),
+        ),
       ),
     );
   }
@@ -115,8 +124,8 @@ class GrabbyWordmark extends StatelessWidget {
         fontFamily: 'Geist',
         fontSize: size,
         height: 1,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -size * 0.055,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -size * 0.045,
         color: context.neu.textPrimary,
       ),
     );
@@ -124,7 +133,7 @@ class GrabbyWordmark extends StatelessWidget {
 }
 
 class GrabbyLogo extends StatelessWidget {
-  const GrabbyLogo({super.key, this.markSize = 34, this.textSize = 23});
+  const GrabbyLogo({super.key, this.markSize = 46, this.textSize = 24});
   final double markSize;
   final double textSize;
 
@@ -132,7 +141,7 @@ class GrabbyLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       GrabbyMark(size: markSize),
-      SizedBox(width: markSize * 0.32),
+      SizedBox(width: markSize * 0.18),
       Padding(
         // Optical alignment: lowercase sits on the baseline, so nudge up.
         padding: EdgeInsets.only(bottom: textSize * 0.12),

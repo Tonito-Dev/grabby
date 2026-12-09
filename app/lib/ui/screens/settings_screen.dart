@@ -6,6 +6,8 @@ import '../../core/platform.dart';
 import '../../services/download_manager.dart';
 import '../../services/settings_controller.dart';
 import '../theme/neu_theme.dart';
+import '../theme/accent_engine.dart';
+import '../widgets/accent_picker.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/neu.dart';
@@ -51,6 +53,13 @@ class SettingsScreen extends StatelessWidget {
                         ThemeMode.dark: 'Dark',
                       },
                     ),
+                  ),
+                  _Row(
+                    icon: IconsaxPlusBroken.colorfilter,
+                    color: s.accentSeed,
+                    title: 'Accent colour',
+                    subtitle: AccentPreset.match(s.accentSeed)?.label ?? 'Custom',
+                    below: AccentPicker(value: s.accentSeed, onChanged: (c) => s.accentSeed = c),
                   ),
                 ]),
                 const SizedBox(height: 26),
@@ -190,7 +199,7 @@ class SettingsScreen extends StatelessWidget {
                 const SectionLabel('About'),
                 _Group(children: [
                   _Row(
-                    leading: const GrabbyMark(size: 34),
+                    leading: const GrabbyMark(size: 40),
                     title: 'grabby',
                     subtitle: 'Version $kAppVersion',
                   ),

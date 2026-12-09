@@ -1,6 +1,8 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
+import 'accent_engine.dart';
+
 /// Colours and shadows for the soft (neumorphic) look.
 ///
 /// Neumorphism needs surfaces that share the background colour and get their
@@ -78,8 +80,30 @@ class NeuTheme extends ThemeExtension<NeuTheme> {
     isDark: true,
   );
 
+  /// The base look for [brightness] with accents generated from [seed].
+  factory NeuTheme.fromSeed(Brightness brightness, Color seed) {
+    final base = brightness == Brightness.dark ? dark : light;
+    final p = AccentPalette.from(seed, brightness);
+    return base.copyWith(accent: p.accent, accentAlt: p.accentAlt, onAccent: p.onAccent);
+  }
+
   @override
-  NeuTheme copyWith() => this;
+  NeuTheme copyWith({Color? accent, Color? accentAlt, Color? onAccent}) => NeuTheme(
+        background: background,
+        surface: surface,
+        shadowDark: shadowDark,
+        shadowLight: shadowLight,
+        textPrimary: textPrimary,
+        textSecondary: textSecondary,
+        textTertiary: textTertiary,
+        accent: accent ?? this.accent,
+        accentAlt: accentAlt ?? this.accentAlt,
+        onAccent: onAccent ?? this.onAccent,
+        success: success,
+        warning: warning,
+        danger: danger,
+        isDark: isDark,
+      );
 
   @override
   NeuTheme lerp(NeuTheme? other, double t) {
@@ -109,8 +133,8 @@ extension NeuThemeContext on BuildContext {
 }
 
 /// Builds the app's [ThemeData] for light or dark mode.
-ThemeData buildTheme(Brightness brightness) {
-  final neu = brightness == Brightness.dark ? NeuTheme.dark : NeuTheme.light;
+ThemeData buildTheme(Brightness brightness, {Color seed = const Color(0xFF0E9F8A)}) {
+  final neu = NeuTheme.fromSeed(brightness, seed);
   final scheme = ColorScheme.fromSeed(
     seedColor: neu.accent,
     brightness: brightness,
@@ -171,7 +195,7 @@ ThemeData buildTheme(Brightness brightness) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: neu.isDark ? const Color(0xFF2C323C) : const Color(0xFF1C2230),
       contentTextStyle: t(14, FontWeight.w500, Colors.white),
-      actionTextColor: neu.isDark ? neu.accent : const Color(0xFF5FE3CC),
+      actionTextColor: neu.isDark ? neu.accent : NeuTheme.fromSeed(Brightness.dark, seed).accent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       elevation: 0,
     ),

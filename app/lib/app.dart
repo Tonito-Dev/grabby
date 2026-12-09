@@ -17,10 +17,11 @@ class GrabbyApp extends StatefulWidget {
 }
 
 class _GrabbyAppState extends State<GrabbyApp> {
-  // Built once: theme objects are not recreated on every settings change.
-  static final _light = buildTheme(Brightness.light);
-  static final _dark = buildTheme(Brightness.dark);
+  // Themes are rebuilt only when the accent changes, not on every setting.
   late ThemeMode _mode = widget.settings.themeMode;
+  late Color _seed = widget.settings.accentSeed;
+  late ThemeData _light = buildTheme(Brightness.light, seed: _seed);
+  late ThemeData _dark = buildTheme(Brightness.dark, seed: _seed);
 
   @override
   void initState() {
@@ -36,7 +37,16 @@ class _GrabbyAppState extends State<GrabbyApp> {
 
   void _onSettings() {
     final mode = widget.settings.themeMode;
-    if (mode != _mode) setState(() => _mode = mode);
+    final seed = widget.settings.accentSeed;
+    if (mode == _mode && seed == _seed) return;
+    setState(() {
+      _mode = mode;
+      if (seed != _seed) {
+        _seed = seed;
+        _light = buildTheme(Brightness.light, seed: seed);
+        _dark = buildTheme(Brightness.dark, seed: seed);
+      }
+    });
   }
 
   @override

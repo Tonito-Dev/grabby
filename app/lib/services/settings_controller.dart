@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:material_ui/material_ui.dart' show Color, ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/platform.dart';
@@ -22,6 +22,10 @@ class SettingsController extends ChangeNotifier {
         orElse: () => ThemeMode.system,
       );
   set themeMode(ThemeMode v) => _set('themeMode', v.name);
+
+  /// Seed colour for the theme engine (see AccentPalette).
+  Color get accentSeed => Color(_prefs.getInt('accentSeed') ?? 0xFF0E9F8A);
+  set accentSeed(Color v) => _set('accentSeed', v.toARGB32());
 
   /// Folder for finished downloads (desktop only).
   String get downloadDir =>
