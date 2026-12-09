@@ -7,7 +7,6 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "name": "Tonito-Dev",
-    "email": "mwasumbi2524@gmail.com"
+    "name": "Tonito-Dev"
   }
 }

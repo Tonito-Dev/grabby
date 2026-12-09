@@ -1,169 +1,89 @@
-# grabby — Go Download Manager
+# grabby
 
-A Linux download manager built with Go + Bubble Tea, inspired by IDM.
-Intercepts browser downloads via a Chrome/Firefox extension and downloads
-files using parallel chunked HTTP connections.
-
----
+grabby is a desktop download manager built with Go and Wails. Its React interface lets you queue downloads, monitor progress, pause or resume them, and review download history. A companion browser extension can send browser downloads to the app running on your computer.
 
 ## Features
 
-- **Parallel chunked downloads** — splits files into 8 concurrent byte-range requests
-- **Browser extension** — auto-intercepts downloads from Chrome/Chromium/Firefox
-- **YouTube support** — one-click download button on YouTube pages (via yt-dlp)
-- **Pause / Resume / Cancel** — full download lifecycle control
-- **Beautiful TUI** — Bubble Tea terminal UI with live progress bars and speed
-- **WebSocket server** — extension communicates via `ws://localhost:9614/ws`
-
----
+- Download regular files with parallel HTTP range requests when the server supports them; otherwise use a single connection.
+- Add URLs from the app or send downloads from the browser extension.
+- Pause, resume, and cancel downloads, with live progress and speed.
+- Download YouTube videos through `yt-dlp`, with format selection in the app.
+- Save completed downloads to `~/Downloads` by default and keep local download history.
 
 ## Requirements
 
-```bash
-# Go 1.21+
-go version
+- Go 1.26.3 or later
+- Node.js and npm
+- The Wails v2 CLI and the native build dependencies for your operating system. See the [Wails installation guide](https://wails.io/docs/gettingstarted/installation/) for platform-specific requirements.
+- `yt-dlp` and `ffmpeg` are needed only for YouTube downloads.
 
-# yt-dlp (for YouTube downloads)
-pip install yt-dlp
+Install the Wails CLI:
 
-# ffmpeg (for merging YouTube video+audio)
-sudo apt install ffmpeg
+```sh
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 ```
 
----
+## Build and run
 
-## Build & Run
+From the repository root:
 
-```bash
-# Clone and enter the project
-cd grabby
-
-# Download dependencies
-go mod tidy
-
-# Build
-go build -o grabby ./cmd/main.go
-
-# Run
-./grabby
+```sh
+wails doctor
+wails build
 ```
 
-The TUI starts and the WebSocket server listens on `localhost:9614`.
+The desktop application is written to `build/bin/`. Run it with:
 
----
-
-## Install the Browser Extension
-
-### Chrome / Chromium / Brave
-
-1. Open `chrome://extensions`
-2. Enable **Developer mode** (top right)
-3. Click **Load unpacked**
-4. Select the `extension/` folder in this project
-
-### Firefox
-
-1. Open `about:debugging#/runtime/this-firefox`
-2. Click **Load Temporary Add-on**
-3. Select `extension/manifest.json`
-
----
-
-## TUI Keybindings
-
-| Key       | Action                     |
-|-----------|----------------------------|
-| `a`       | Add a URL manually         |
-| `j / ↓`   | Move selection down        |
-| `k / ↑`   | Move selection up          |
-| `p`       | Pause selected download    |
-| `r`       | Resume paused download     |
-| `c / x`   | Cancel selected download   |
-| `?`       | Toggle help screen         |
-| `q`       | Quit                       |
-
----
-
-## Project Structure
-
-```
-grabby/
-├── cmd/
-│   └── main.go                  # Entry point
-├── internal/
-│   ├── server/
-│   │   └── server.go            # WebSocket server (port 9614)
-│   ├── downloader/
-│   │   ├── downloader.go        # Chunked parallel HTTP engine
-│   │   └── youtube.go           # yt-dlp integration
-│   ├── queue/
-│   │   └── queue.go             # Download queue + event bus
-│   └── tui/
-│       ├── model.go             # Bubble Tea model + types
-│       ├── update.go            # Bubble Tea update (keyboard / events)
-│       └── view.go              # Bubble Tea view (rendering)
-├── extension/
-│   ├── manifest.json            # Chrome extension manifest v3
-│   ├── background.js            # Service worker — intercepts downloads
-│   ├── content_youtube.js       # Injected into YouTube pages
-│   ├── popup.html               # Extension popup UI
-│   └── popup.js                 # Popup logic
-├── go.mod
-└── README.md
+```sh
+./build/bin/grabby
 ```
 
----
+For frontend/backend development with the Wails development server:
 
-## How It Works
-
-```
-Browser visits a page with a downloadable file
-          │
-          ▼
-Extension (background.js) monitors all HTTP responses
-          │
-          ├─ Sees Content-Disposition: attachment  ──┐
-          ├─ Sees application/octet-stream MIME type ─┤  Cancel browser download
-          ├─ Sees .zip / .mp4 / .exe extension ──────┘  Send URL to grabby via WebSocket
-          │
-          ▼
-grabby server (localhost:9614) receives the request
-          │
-          ▼
-Queue adds the download → goroutine starts
-          │
-          ├─ YouTube URL? → shell out to yt-dlp
-          │
-          └─ Regular URL?
-               HEAD request → check Content-Length + Accept-Ranges
-               │
-               ├─ Range supported → 8 parallel goroutines with Range: bytes=X-Y
-               │                    merge chunks into final file
-               │
-               └─ No range support → single connection stream
-          │
-          ▼
-Bubble Tea TUI receives progress events via channel
-Progress bars update in real time
+```sh
+wails dev
 ```
 
----
+## Use the browser extension
 
-## Configuration
+1. Start grabby so its local extension server is available at `ws://localhost:9614/ws`.
+2. In Chrome or another Chromium-based browser, open `chrome://extensions`.
+3. Enable **Developer mode**, choose **Load unpacked**, and select this repository's `extension/` directory.
+4. Approve the requested browser permissions. When grabby is running, browser downloads can be handed off to the app.
 
-Edit `cmd/main.go` to change:
-- `outputDir` — where files are saved (default: `~/Downloads`)
-- Number of chunks — set `dl.Chunks` in `queue.go` (default: 8)
-- Server port — change `:9614` in `main.go` and `extension/background.js`
+The extension also adds a download action to YouTube pages. Keep grabby open while initiating browser downloads so the extension can connect to its local server.
 
----
+## YouTube downloads
 
-## Dependencies
+Install the required command-line tools:
 
-| Package | Purpose |
-|---|---|
-| `github.com/charmbracelet/bubbletea` | TUI framework |
-| `github.com/charmbracelet/bubbles` | Progress bars, text input |
-| `github.com/charmbracelet/lipgloss` | Terminal styling |
-| `github.com/gorilla/websocket` | WebSocket server |
-| `github.com/google/uuid` | Download IDs |
+```sh
+python3 -m pip install yt-dlp
+```
+
+Install `ffmpeg` using your operating system's package manager. grabby invokes `yt-dlp` for YouTube URLs and uses `ffmpeg` to merge audio and video when needed.
+
+## Data locations
+
+- Downloaded files: `~/Downloads`
+- Download history: `~/.local/share/grabby/history.db`
+- Browser extension connection: `ws://localhost:9614/ws`
+
+On Linux, grabby also configures itself to start at login. Remove `~/.config/autostart/grabby.desktop` to disable that behavior.
+
+## Project layout
+
+```text
+app.go, main.go       Wails application and Go entry point
+internal/downloader   HTTP and YouTube download logic
+internal/history      Local download-history database
+internal/queue        Download queue and lifecycle
+internal/server       Local WebSocket server for the extension
+frontend/             React and TypeScript user interface
+extension/            Browser extension
+build/                Wails platform build assets and output
+```
+
+## License
+
+This repository does not currently include a license. Making it public does not by itself grant permission to reuse, modify, or redistribute the code.
