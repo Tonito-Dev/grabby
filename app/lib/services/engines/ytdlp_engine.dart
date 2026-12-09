@@ -18,7 +18,8 @@ class YtdlpEngine implements DownloadEngine {
   final List<DownloadItem> _waiting = [];
 
   String outputDir = '';
-  int maxConcurrent = 3;
+  /// The manager queues downloads; this is only a safety net.
+  int maxConcurrent = 16;
   bool organize = true;
 
   String _dirFor(DownloadItem item) =>

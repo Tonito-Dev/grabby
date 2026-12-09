@@ -38,23 +38,18 @@ class NativeEngine implements DownloadEngine {
   /// shared storage. Returns the final path.
   Future<String?> Function(Task task)? onMobileComplete;
 
-  Future<void> init({
-    required int maxConcurrent,
-    required bool notifications,
-  }) async {
+  Future<void> init({required bool notifications}) async {
     // Listen before start() so updates from while the app was closed arrive.
     _fd.updates.listen(_onUpdate);
-    await applyConcurrency(maxConcurrent);
+    // grabby queues whole files itself; the plugin's own limit only has to
+    // leave room for every connection of every running file.
+    await _fd.configure(globalConfig: [(Config.holdingQueue, (128, null, null))]);
     await _fd.configure(androidConfig: [
       (Config.runInForeground, Config.always),
     ]);
     configureNotifications(notifications);
     await _fd.start(autoCleanDatabase: true);
   }
-
-  Future<void> applyConcurrency(int maxConcurrent) => _fd.configure(
-        globalConfig: [(Config.holdingQueue, (maxConcurrent, null, null))],
-      );
 
   void configureNotifications(bool enabled) {
     if (!Platforms.isMobile) return;

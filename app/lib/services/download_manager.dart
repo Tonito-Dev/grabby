@@ -19,8 +19,13 @@ import 'settings_controller.dart';
 /// Totals for the header: refreshed once a second, only while downloading.
 @immutable
 class TransferStats {
-  const TransferStats({this.active = 0, this.speed = 0, this.received = 0, this.total = 0});
+  const TransferStats({this.active = 0, this.paused = 0, this.speed = 0, this.received = 0, this.total = 0});
   final int active;
+
+  /// How many of [active] are paused.
+  final int paused;
+
+  bool get allPaused => active > 0 && paused == active;
   final double speed;
   final int received;
   final int total;
@@ -31,12 +36,13 @@ class TransferStats {
   bool operator ==(Object other) =>
       other is TransferStats &&
       other.active == active &&
+      other.paused == paused &&
       other.speed == speed &&
       other.received == received &&
       other.total == total;
 
   @override
-  int get hashCode => Object.hash(active, speed, received, total);
+  int get hashCode => Object.hash(active, paused, speed, received, total);
 }
 
 /// Owns the list of downloads and routes commands to the right engine.
@@ -62,6 +68,11 @@ class DownloadManager extends ChangeNotifier {
   final StreamController<DownloadItem> _finished = StreamController.broadcast();
   Timer? _statsTimer;
   int _idCounter = 0;
+
+  // Queue, as in IDM: grabby decides when each download starts, so the
+  // "simultaneous downloads" limit counts files, not connections.
+  final Set<String> _dispatched = {};
+  final Set<String> _resumeIds = {};
 
   /// Emits each download once when it completes, fails or is canceled.
   Stream<DownloadItem> get finished => _finished.stream;
@@ -96,11 +107,18 @@ class DownloadManager extends ChangeNotifier {
 
     _applyDirs();
     settings.addListener(_onSettingsChanged);
-    await _native.init(
-      maxConcurrent: settings.maxConcurrent,
-      notifications: settings.notifications,
-    );
-    _ensureStatsTimer();
+    await _native.init(notifications: settings.notifications);
+
+    // Native transfers that were already handed to the engine keep running
+    // in the background; anything else still waiting goes through the queue.
+    for (final item in _items) {
+      if (item.engine != EngineKind.native || item.status == DownloadStatus.paused) continue;
+      if (!item.status.isActive) continue;
+      final record = await FileDownloader().database.recordForId(item.id);
+      if (record != null && !record.status.isFinalState) _dispatched.add(item.id);
+    }
+    _lastConcurrency = settings.maxConcurrent;
+    _pump();
   }
 
   int _lastConcurrency = -1;
@@ -111,9 +129,8 @@ class DownloadManager extends ChangeNotifier {
       ..desktopDir = settings.downloadDir
       ..wifiOnly = settings.wifiOnly
       ..organize = settings.organizeFolders;
-    _ytdlp
+  _ytdlp
       ..outputDir = settings.downloadDir
-      ..maxConcurrent = settings.maxConcurrent
       ..organize = settings.organizeFolders;
   }
 
@@ -121,7 +138,7 @@ class DownloadManager extends ChangeNotifier {
     _applyDirs();
     if (settings.maxConcurrent != _lastConcurrency) {
       _lastConcurrency = settings.maxConcurrent;
-      unawaited(_native.applyConcurrency(settings.maxConcurrent));
+      _pump();
     }
     if (settings.notifications != _lastNotifications) {
       _lastNotifications = settings.notifications;
@@ -164,8 +181,7 @@ class DownloadManager extends ChangeNotifier {
     _byId[item.id] = item;
     notifyListeners();
     _save();
-    await _engineFor(item).start(item);
-    _ensureStatsTimer();
+    _pump();
     return item;
   }
 
@@ -206,6 +222,11 @@ class DownloadManager extends ChangeNotifier {
 
   Future<void> pause(DownloadItem item) async {
     if (!item.status.isActive || item.status == DownloadStatus.paused) return;
+    if (!_dispatched.contains(item.id)) {
+      // Still waiting in grabby's queue: nothing to stop in the engine.
+      _setLocal(item, DownloadStatus.paused);
+      return;
+    }
     await _engineFor(item).pause(item);
   }
 
@@ -213,21 +234,47 @@ class DownloadManager extends ChangeNotifier {
     if (item.status != DownloadStatus.paused) return;
     item.apply(status: DownloadStatus.queued, clearError: true);
     notifyListeners();
-    await _engineFor(item).resume(item);
-    _ensureStatsTimer();
+    _resumeIds.add(item.id);
+    _pump();
   }
 
   Future<void> cancel(DownloadItem item) async {
     if (!item.status.isActive) return;
+    if (!_dispatched.contains(item.id)) {
+      _setLocal(item, DownloadStatus.canceled);
+      _finished.add(item);
+      return;
+    }
     await _engineFor(item).cancel(item);
   }
 
   /// Starts a failed or canceled download again from the beginning.
   Future<void> retry(DownloadItem item) async {
     item.apply(status: DownloadStatus.queued, received: 0, speed: 0, clearError: true);
+    _resumeIds.remove(item.id);
     notifyListeners();
     _save();
-    await _engineFor(item).start(item);
+    _pump();
+  }
+
+  void _setLocal(DownloadItem item, DownloadStatus status) {
+    item.apply(status: status, speed: 0, clearEta: true);
+    notifyListeners();
+    _save();
+    _refreshStats();
+  }
+
+  /// Starts waiting downloads, oldest first, up to the concurrency limit.
+  void _pump() {
+    final waiting = _items.reversed
+        .where((i) => i.status == DownloadStatus.queued && !_dispatched.contains(i.id))
+        .toList();
+    for (final item in waiting) {
+      if (_dispatched.length >= settings.maxConcurrent) break;
+      _dispatched.add(item.id);
+      final engine = _engineFor(item);
+      unawaited(_resumeIds.remove(item.id) ? engine.resume(item) : engine.start(item));
+    }
     _ensureStatsTimer();
   }
 
@@ -245,7 +292,8 @@ class DownloadManager extends ChangeNotifier {
 
   /// Removes [item] from the list, and optionally deletes the file.
   Future<void> remove(DownloadItem item, {bool deleteFile = false}) async {
-    if (item.status.isActive) await _engineFor(item).cancel(item);
+    if (_dispatched.remove(item.id)) await _engineFor(item).cancel(item);
+    _resumeIds.remove(item.id);
     _items.remove(item);
     _byId.remove(item.id);
     notifyListeners();
@@ -354,6 +402,10 @@ class DownloadManager extends ChangeNotifier {
       _save();
     }
     if (finishing) _finished.add(item);
+    if (item.status == DownloadStatus.paused || item.status.isFinished) {
+      // A slot freed up: start the next waiting download.
+      if (_dispatched.remove(id)) _pump();
+    }
     if (item.status == DownloadStatus.running) _ensureStatsTimer();
   }
 
@@ -391,17 +443,19 @@ class DownloadManager extends ChangeNotifier {
 
   void _refreshStats() {
     var count = 0;
+    var paused = 0;
     var speed = 0.0;
     var received = 0;
     var total = 0;
     for (final i in _items) {
       if (!i.status.isActive) continue;
       count++;
+      if (i.status == DownloadStatus.paused) paused++;
       if (i.status == DownloadStatus.running) speed += i.speed;
       received += i.received;
       total += i.total;
     }
-    stats.value = TransferStats(active: count, speed: speed, received: received, total: total);
+    stats.value = TransferStats(active: count, paused: paused, speed: speed, received: received, total: total);
   }
 
   void _save() => _store.scheduleSave(() => _items);
