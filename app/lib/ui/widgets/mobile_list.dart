@@ -10,6 +10,7 @@ import '../theme/neu_theme.dart';
 import 'common.dart';
 import 'download_tile.dart' show showItemActions;
 import 'file_icons.dart';
+import 'glass.dart';
 
 /// Phone building blocks in the style of iOS grouped lists: one softly
 /// raised card per group, rows divided by hairlines, nothing heavier.
@@ -26,35 +27,21 @@ class InsetGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final neu = context.neu;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: neu.isDark ? Color.lerp(neu.background, Colors.white, 0.035) : Color.lerp(neu.background, Colors.white, 0.55),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: neu.isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.8),
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: neu.shadowDark.withValues(alpha: neu.isDark ? 0.5 : 0.35),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Column(children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              Padding(
-                padding: EdgeInsets.only(left: dividerIndent),
-                child: Container(height: 0.6, color: neu.shadowDark.withValues(alpha: neu.isDark ? 0.9 : 0.55)),
+    return Glass.frosted(
+      radius: 20,
+      child: Column(children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0)
+            Padding(
+              padding: EdgeInsets.only(left: dividerIndent),
+              child: Container(
+                height: 0.6,
+                color: neu.isDark ? Colors.white.withValues(alpha: 0.07) : neu.shadowDark.withValues(alpha: 0.5),
               ),
-            children[i],
-          ],
-        ]),
-      ),
+            ),
+          children[i],
+        ],
+      ]),
     );
   }
 }

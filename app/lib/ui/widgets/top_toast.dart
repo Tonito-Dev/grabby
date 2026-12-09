@@ -10,6 +10,7 @@ import '../../core/format.dart';
 import '../../models/download_item.dart';
 import '../theme/neu_theme.dart';
 import 'common.dart' show FileThumb;
+import 'glass.dart';
 
 /// Toasts that drop in from the top, like iOS banners.
 ///
@@ -259,29 +260,10 @@ class _Shell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final neu = context.neu;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-      decoration: BoxDecoration(
-        color: neu.isDark ? const Color(0xFF2A2F38) : Color.lerp(neu.background, Colors.white, 0.75),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: neu.isDark ? Colors.white.withValues(alpha: 0.06) : Colors.white,
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: neu.isDark ? 0.45 : 0.10),
-            blurRadius: 30,
-            offset: const Offset(0, 12),
-          ),
-          BoxShadow(
-            color: neu.shadowDark.withValues(alpha: neu.isDark ? 0.6 : 0.45),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return Glass(
+      radius: 24,
+      blur: 26,
+      padding: const EdgeInsets.all(12),
       child: child,
     );
   }

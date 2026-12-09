@@ -19,6 +19,7 @@ import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/grab_button.dart';
 import '../widgets/file_icons.dart';
+import '../widgets/glass.dart';
 import '../widgets/neu.dart';
 import '../widgets/top_toast.dart';
 import 'add_download_sheet.dart';
@@ -174,7 +175,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       },
       child: Focus(
         autofocus: true,
-        child: Scaffold(
+        child: AmbientBackground(
+          child: Scaffold(
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             bottom: false,
             child: wide
@@ -196,29 +199,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   ])
                 : Stack(children: [
                     Positioned.fill(child: page),
-                    // Content fades out under the floating bar.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: 130,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                context.neu.background.withValues(alpha: 0),
-                                context.neu.background.withValues(alpha: 0.92),
-                                context.neu.background,
-                              ],
-                              stops: const [0, 0.55, 1],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                     Positioned(
                       left: 0,
                       right: 0,
@@ -232,6 +212,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     ),
                   ]),
           ),
+        ),
         ),
       ),
     ),
@@ -300,10 +281,9 @@ class _Sidebar extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 22, 4, 22),
-      child: Neu(
+      child: Glass(
         width: 248,
         radius: 30,
-        depth: 1.1,
         padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
@@ -483,9 +463,9 @@ class _SpeedFooter extends StatelessWidget {
     final theme = Theme.of(context);
     return ValueListenableBuilder<TransferStats>(
       valueListenable: manager.stats,
-      builder: (context, s, _) => Neu(
-        inset: true,
+      builder: (context, s, _) => Glass.frosted(
         radius: 18,
+        shadow: false,
         padding: const EdgeInsets.all(14),
         child: Row(children: [
           IconBadge(
@@ -532,7 +512,17 @@ class _TabBar extends StatelessWidget {
             if (!selected) HapticFeedback.selectionClick();
             onTab(i);
           },
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            height: double.infinity,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              color: selected
+                  ? (neu.isDark ? Colors.white.withValues(alpha: 0.10) : Colors.white.withValues(alpha: 0.75))
+                  : Colors.transparent,
+            ),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
             Stack(clipBehavior: Clip.none, children: [
               Icon(_tabs[i].$1, size: 24, color: selected ? neu.accent : neu.textTertiary),
               if (i == 0)
@@ -563,6 +553,7 @@ class _TabBar extends StatelessWidget {
                   color: selected ? neu.accent : neu.textTertiary,
                 )),
           ]),
+          ),
         ),
       );
     }
@@ -572,20 +563,45 @@ class _TabBar extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottom > 0 ? bottom : 16),
       child: Row(children: [
         Expanded(
-          child: Neu(
-            height: 68,
-            radius: 34,
-            depth: 1.1,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Glass(
+            height: 66,
+            radius: 33,
+            padding: const EdgeInsets.all(5),
             child: Row(children: [item(0), item(1), item(2)]),
           ),
         ),
-        const SizedBox(width: 14),
-        Neu(
-          circle: true,
-          depth: 1.1,
-          padding: const EdgeInsets.all(5),
-          child: GrabButton.round(onPressed: onAdd),
+        const SizedBox(width: 12),
+        Tooltip(
+          message: 'New download',
+          child: GestureDetector(
+            onTap: () {
+              HapticFeedback.lightImpact();
+              onAdd();
+            },
+            child: Glass(
+              circle: true,
+              width: 66,
+              height: 66,
+              child: Center(
+                child: Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: context.neu.accent,
+                    boxShadow: [
+                      BoxShadow(
+                        color: context.neu.accent.withValues(alpha: 0.35),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Icon(IconsaxPlusBroken.arrow_down, size: 24, color: context.neu.onAccent),
+                ),
+              ),
+            ),
+          ),
         ),
       ]),
     );

@@ -2,27 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/neu_theme.dart';
+import 'glass.dart';
 
-/// Raised neumorphic shadows: light from the top-left, dark to bottom-right.
-List<BoxShadow> neuShadows(NeuTheme neu, {double depth = 1}) {
-  if (depth <= 0) return const [];
-  // Kept soft on purpose: a hint of depth, not a heavy embossed look.
-  final d = 4.0 * depth;
-  return [
-    BoxShadow(
-      color: neu.shadowDark.withValues(alpha: neu.isDark ? 0.8 : 0.55),
-      offset: Offset(d, d),
-      blurRadius: d * 2.5,
-    ),
-    BoxShadow(
-      color: neu.shadowLight.withValues(alpha: neu.isDark ? 0.5 : 0.9),
-      offset: Offset(-d * 0.8, -d * 0.8),
-      blurRadius: d * 2.5,
-    ),
-  ];
-}
+/// Shadow for raised surfaces. The app now uses liquid glass, so this is a
+/// soft drop shadow rather than the old two-sided neumorphic one.
+List<BoxShadow> neuShadows(NeuTheme neu, {double depth = 1}) => glassShadow(neu, depth: depth);
 
-/// A soft surface that is either raised ([inset] false) or pressed in.
+/// A frosted glass surface that is either raised ([inset] false) or recessed.
 class Neu extends StatelessWidget {
   const Neu({
     super.key,
@@ -59,10 +45,6 @@ class Neu extends StatelessWidget {
     Widget content = Padding(padding: padding ?? EdgeInsets.zero, child: child);
 
     if (inset) {
-      content = CustomPaint(
-        painter: _InsetShadowPainter(neu: neu, radius: circle ? null : radius, depth: depth),
-        child: content,
-      );
       return Container(
         width: width,
         height: height,
@@ -70,8 +52,9 @@ class Neu extends StatelessWidget {
         decoration: BoxDecoration(
           shape: shape,
           borderRadius: borderRadius,
-          color: color ?? neu.surface,
+          color: color ?? glassWell(neu),
           gradient: gradient,
+          border: glassBorder(neu, well: true),
         ),
         child: circle
             ? ClipOval(child: content)
@@ -86,8 +69,9 @@ class Neu extends StatelessWidget {
       decoration: BoxDecoration(
         shape: shape,
         borderRadius: borderRadius,
-        color: gradient == null ? (color ?? neu.surface) : null,
+        color: gradient == null ? (color ?? glassFill(neu)) : null,
         gradient: gradient,
+        border: gradient == null && color == null ? glassBorder(neu) : null,
         boxShadow: neuShadows(neu, depth: depth),
       ),
       child: content,
@@ -95,45 +79,6 @@ class Neu extends StatelessWidget {
   }
 }
 
-/// Paints inner shadows so a surface looks pressed into the background.
-class _InsetShadowPainter extends CustomPainter {
-  _InsetShadowPainter({required this.neu, required this.radius, required this.depth});
-
-  final NeuTheme neu;
-  final double? radius;
-  final double depth;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final shape = radius == null
-        ? (Path()..addOval(rect))
-        : (Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius!))));
-    final d = 4.0 * depth;
-    canvas.save();
-    canvas.clipPath(shape);
-    void shadow(Color color, Offset offset) {
-      final outer = Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(rect.inflate(d * 4))
-        ..addPath(shape, offset);
-      canvas.drawPath(
-        outer,
-        Paint()
-          ..color = color
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, d * 1.2),
-      );
-    }
-
-    shadow(neu.shadowDark.withValues(alpha: neu.isDark ? 0.95 : 0.8), Offset(d, d));
-    shadow(neu.shadowLight.withValues(alpha: neu.isDark ? 0.6 : 1), Offset(-d, -d));
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_InsetShadowPainter old) =>
-      old.neu != neu || old.radius != radius || old.depth != depth;
-}
 
 /// A neumorphic button that sinks when pressed, with a light haptic tap.
 class NeuButton extends StatefulWidget {
@@ -186,6 +131,8 @@ class _NeuButtonState extends State<NeuButton> {
     final enabled = widget.onPressed != null;
     final pressed = _down || widget.selected;
     final depth = !enabled ? 0.4 : (pressed ? 0.0 : (_hover ? widget.depth * 1.15 : widget.depth));
+    // Flat buttons (sidebar rows) stay clear until hovered or selected.
+    final flat = widget.depth < 0.01 && !pressed && !widget.accent;
 
     Widget body = AnimatedContainer(
       duration: const Duration(milliseconds: 140),
@@ -198,7 +145,8 @@ class _NeuButtonState extends State<NeuButton> {
         borderRadius: widget.circle ? null : BorderRadius.circular(widget.radius),
         color: widget.accent
             ? (pressed ? Color.lerp(neu.accent, Colors.black, 0.08) : neu.accent)
-            : (pressed ? _pressedColor(neu) : neu.surface),
+            : (flat ? (_hover ? glassFill(neu).withValues(alpha: neu.isDark ? 0.03 : 0.35) : Colors.transparent) : (pressed ? glassWell(neu) : glassFill(neu))),
+        border: widget.accent || flat ? null : glassBorder(neu, well: pressed),
         boxShadow: widget.accent
             ? [
                 BoxShadow(
@@ -264,8 +212,6 @@ class _NeuButtonState extends State<NeuButton> {
     return body;
   }
 
-  Color _pressedColor(NeuTheme neu) =>
-      Color.lerp(neu.surface, neu.shadowDark, neu.isDark ? 0.35 : 0.18)!;
 }
 
 /// Round icon button in the neumorphic style.
@@ -488,12 +434,11 @@ class NeuSegmented<T> extends StatelessWidget {
     final neu = context.neu;
     final keys = segments.keys.toList();
     final index = keys.indexOf(value).clamp(0, keys.length - 1);
-    return Neu(
-      inset: true,
-      depth: 0.7,
-      radius: 16,
+    return Glass.frosted(
+      radius: height / 2,
+      shadow: false,
       height: height,
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       child: LayoutBuilder(builder: (context, c) {
         final w = c.maxWidth / keys.length;
         return Stack(children: [
@@ -504,11 +449,18 @@ class NeuSegmented<T> extends StatelessWidget {
             width: w,
             top: 0,
             bottom: 0,
+            // The selected segment: a brighter glass lens.
             child: Container(
               decoration: BoxDecoration(
-                color: neu.surface,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: neuShadows(neu, depth: 0.45),
+                color: neu.isDark ? Colors.white.withValues(alpha: 0.12) : Colors.white.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(height / 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: neu.isDark ? 0.3 : 0.08),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
             ),
           ),
@@ -578,12 +530,11 @@ class NeuTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final neu = context.neu;
-    return Neu(
-      inset: true,
-      depth: 0.8,
-      radius: 18,
+    return Glass.frosted(
+      radius: height / 2,
+      shadow: false,
       height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(children: [
         if (prefix != null) ...[prefix!, const SizedBox(width: 10)],
         Expanded(

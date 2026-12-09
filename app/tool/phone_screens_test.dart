@@ -88,7 +88,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       await tester.runAsync(() async {
-        final image = await boundary.toImage(pixelRatio: 2.625);
+        final image = await boundary.toImage(pixelRatio: tester.view.devicePixelRatio);
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
         File('build/screens/phone-$name.png')
           ..createSync(recursive: true)
@@ -130,6 +130,22 @@ void main() {
       await tester.tapAt(const Offset(200, 120));
       await tester.pump(const Duration(milliseconds: 600));
     }
+    // Desktop layout, for comparison.
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = FakeViewPadding.zero;
+    for (final dark in [false, true]) {
+      await tester.pumpWidget(RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(dark ? Brightness.dark : Brightness.light),
+          home: HomeShell(manager: manager, settings: settings, commands: ShellCommands()),
+        ),
+      ));
+      await shot(dark ? 'desktop-dark' : 'desktop');
+    }
+
     await tester.pumpWidget(const SizedBox());
     manager.stats.dispose();
     debugDefaultTargetPlatformOverride = null;

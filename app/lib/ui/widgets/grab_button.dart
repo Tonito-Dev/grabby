@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform.dart';
 import '../theme/neu_theme.dart';
+import 'glass.dart';
 import 'neu.dart';
 
 /// The app's primary action ("New download").
@@ -167,7 +168,8 @@ class _GrabButtonState extends State<GrabButton> with SingleTickerProviderStateM
       height: widget.round ? 58 : 52,
       padding: widget.round ? null : const EdgeInsets.fromLTRB(10, 0, 16, 0),
       decoration: BoxDecoration(
-        color: _down ? Color.lerp(neu.surface, neu.shadowDark, 0.12) : neu.surface,
+        color: _down ? glassWell(neu) : glassFill(neu),
+        border: glassBorder(neu, well: _down),
         borderRadius: BorderRadius.circular(radius),
         boxShadow: neuShadows(neu, depth: _down ? 0.15 : (lifted ? 1.1 : 0.85)),
       ),

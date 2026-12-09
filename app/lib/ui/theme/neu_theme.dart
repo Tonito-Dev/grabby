@@ -165,6 +165,8 @@ ThemeData buildTheme(Brightness brightness, {Color seed = const Color(0xFF0E9F8A
   );
 
   const cupertino = CupertinoPageTransitionsBuilder();
+  // Sheets and dialogs: a lighter glass pane above the dimmed app.
+  final sheet = neu.isDark ? const Color(0xFF262B33) : Color.lerp(neu.background, Colors.white, 0.6)!;
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
@@ -208,8 +210,8 @@ ThemeData buildTheme(Brightness brightness, {Color seed = const Color(0xFF0E9F8A
       waitDuration: const Duration(milliseconds: 500),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: neu.background,
-      modalBackgroundColor: neu.background,
+      backgroundColor: sheet,
+      modalBackgroundColor: sheet,
       elevation: 0,
       showDragHandle: false,
       shape: const RoundedRectangleBorder(
@@ -217,7 +219,7 @@ ThemeData buildTheme(Brightness brightness, {Color seed = const Color(0xFF0E9F8A
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: neu.background,
+      backgroundColor: sheet,
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       titleTextStyle: textTheme.titleLarge,
