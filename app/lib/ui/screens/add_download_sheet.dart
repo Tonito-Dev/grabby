@@ -11,6 +11,7 @@ import '../../services/download_manager.dart';
 import '../../services/media_resolver.dart';
 import '../theme/neu_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/grab_button.dart';
 import '../widgets/neu.dart';
 
 /// Opens the "New download" flow: a sheet on phones, a dialog on wide screens.
@@ -209,7 +210,7 @@ class _AddDownloadViewState extends State<AddDownloadView> {
             NeuIconButton(
               icon: IconsaxPlusBroken.search_normal_1,
               size: 54,
-              accent: true,
+              color: context.neu.accent,
               tooltip: 'Find formats',
               onPressed: _phase == _Phase.loading ? null : _resolve,
             ),
@@ -236,25 +237,13 @@ class _AddDownloadViewState extends State<AddDownloadView> {
         if (_phase == _Phase.ready)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-            child: NeuButton(
-              accent: true,
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 17),
-              onPressed: _starting ? null : _download,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (_starting)
-                  SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CupertinoActivityIndicator(color: neu.onAccent),
-                  )
-                else
-                  const Icon(IconsaxPlusBroken.import_1, size: 20),
-                const SizedBox(width: 10),
-                Text(_selected?.size != null
-                    ? 'Download  ·  ${formatBytes(_selected!.size!)}'
-                    : 'Download'),
-              ]),
+            child: GrabButton(
+              expand: true,
+              showShortcut: false,
+              busy: _starting,
+              label: 'Download',
+              trailing: _selected?.size != null ? formatBytes(_selected!.size!) : null,
+              onPressed: _download,
             ),
           )
         else

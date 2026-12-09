@@ -94,16 +94,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                         tooltip: 'Resume all',
                         onPressed: m.resumeAll,
                       ),
-                    if (!widget.compact)
-                      NeuButton(
-                        accent: true,
-                        onPressed: () => showAddDownload(context, m),
-                        child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(IconsaxPlusBroken.add, size: 20),
-                          SizedBox(width: 8),
-                          Text('New download'),
-                        ]),
-                      ),
                   ],
                 ),
               ),

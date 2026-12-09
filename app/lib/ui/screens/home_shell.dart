@@ -13,6 +13,7 @@ import '../theme/neu_theme.dart';
 import '../../models/file_kind.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
+import '../widgets/grab_button.dart';
 import '../widgets/file_icons.dart';
 import '../widgets/neu.dart';
 import 'add_download_sheet.dart';
@@ -251,15 +252,7 @@ class _Sidebar extends StatelessWidget {
             const GrabbyLogo(),
           ]),
           const SizedBox(height: 30),
-          NeuButton(
-            accent: true,
-            onPressed: () => showAddDownload(context, manager),
-            child: const Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(IconsaxPlusBroken.add, size: 20),
-              SizedBox(width: 8),
-              Text('New download'),
-            ]),
-          ),
+          GrabButton(onPressed: () => showAddDownload(context, manager)),
           const SizedBox(height: 26),
           for (var i = 0; i < _tabs.length; i++) ...[
             _SideItem(
@@ -534,14 +527,7 @@ class _TabBar extends StatelessWidget {
           circle: true,
           depth: 1.1,
           padding: const EdgeInsets.all(5),
-          child: NeuIconButton(
-            icon: IconsaxPlusBroken.add,
-            size: 58,
-            iconSize: 28,
-            accent: true,
-            tooltip: 'New download',
-            onPressed: onAdd,
-          ),
+          child: GrabButton.round(onPressed: onAdd),
         ),
       ]),
     );
