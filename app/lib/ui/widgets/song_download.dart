@@ -10,6 +10,7 @@ import '../../models/download_item.dart';
 import '../../models/file_kind.dart';
 import '../../models/media_info.dart';
 import '../../services/download_manager.dart';
+import '../../services/music/lyrics.dart';
 import '../../services/music/track.dart';
 import '../viewer/open_download.dart';
 import 'common.dart';
@@ -22,6 +23,45 @@ DownloadManager? songDownloads;
 /// Opens the full download sheet (video, other qualities) for a link. Set by
 /// the home shell.
 void Function(BuildContext context, String url)? moreDownloadOptions;
+
+/// The YouTube video id in a watch, short or music link, or null.
+String? youtubeIdOf(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null) return null;
+  final host = u.host.replaceFirst('www.', '').replaceFirst('m.', '');
+  if (host == 'youtu.be') return u.pathSegments.firstOrNull;
+  if (!host.endsWith('youtube.com')) return null;
+  if (u.queryParameters['v'] case final v?) return v;
+  final seg = u.pathSegments;
+  if (seg.length >= 2 && (seg[0] == 'shorts' || seg[0] == 'embed' || seg[0] == 'live')) return seg[1];
+  return null;
+}
+
+/// Where a track's lyrics are saved: a downloaded file shares the copy of
+/// the YouTube song it came from.
+String? songLyricsKey(Track track) {
+  final m = songDownloads;
+  if (m == null || track.source != TrackSource.file) return null;
+  for (final i in m.completed) {
+    if (i.filePath != track.ref) continue;
+    final id = youtubeIdOf(i.sourceUrl);
+    return id == null ? null : 'youtube:$id';
+  }
+  return null;
+}
+
+/// Downloaded songs keep their lyrics on the phone, for offline listening.
+bool songIsDownloaded(Track track) => track.source == TrackSource.file || songLocalFile(track) != null;
+
+/// Saves the lyrics of a finished YouTube download, so they show offline.
+void keepLyricsFor(DownloadItem item) {
+  if (item.status != DownloadStatus.completed) return;
+  if (item.kind != FileKind.audio && item.kind != FileKind.video) return;
+  final id = youtubeIdOf(item.sourceUrl);
+  if (id == null) return;
+  final (artist, title) = cleanSongTitle(item.title, '');
+  unawaited(LyricsService.keep(Track(source: TrackSource.youtube, ref: id, title: title, artist: artist.isEmpty ? null : artist)));
+}
 
 /// The finished file of [track] on the phone (sound preferred, a video with
 /// sound otherwise), or null.
@@ -130,6 +170,8 @@ Future<void> downloadSong(BuildContext context, Track track) async {
         headers: format.headers,
       ),
     );
+    // Fetch the lyrics now, while online, so they are there with the file.
+    unawaited(LyricsService.keep(track));
     if (context.mounted) _follow(context, m, item);
   } catch (_) {
     if (context.mounted) {

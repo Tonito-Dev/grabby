@@ -28,6 +28,7 @@ import 'downloads_screen.dart';
 import 'library_screen.dart';
 import 'settings_screen.dart';
 import '../viewer/open_download.dart';
+import '../../services/music/lyrics.dart';
 import '../../services/music/music_player.dart';
 import '../viewer/now_playing_screen.dart';
 import '../widgets/mini_player.dart';
@@ -74,6 +75,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (mounted) showAddDownload(context, m, url: url);
     });
     _finishedSub = m.finished.listen((item) {
+      // Finished songs and music videos keep their lyrics for offline use.
+      keepLyricsFor(item);
       if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
       // The toast that started this download already shows the result.
       if (item.status == DownloadStatus.canceled || TopToast.isShowing(item.id)) return;
@@ -84,6 +87,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     moreDownloadOptions = (context, url) => showAddDownload(context, m, url: url);
     // Downloaded songs play from the phone instead of streaming.
     Music.player?.localFile = songLocalFile;
+    LyricsService.aliasFor = songLyricsKey;
+    LyricsService.isDownloaded = songIsDownloaded;
     _musicSub = Music.player?.errors.stream.listen((message) {
       if (mounted) showToast(context, message, icon: IconsaxPlusBroken.music, iconColor: context.neu.warning);
     });

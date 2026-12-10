@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
 
 import 'track.dart';
 
@@ -21,6 +24,24 @@ class Lyrics {
   final String? source;
 
   bool get hasSynced => synced.isNotEmpty;
+
+  Map<String, Object?> toJson() => {
+        'synced': [for (final l in synced) [l.at.inMilliseconds, l.text]],
+        'plain': plain,
+        'instrumental': instrumental,
+        'source': source,
+      };
+
+  static Lyrics? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final lines = <LyricLine>[];
+    for (final e in (j['synced'] as List? ?? const [])) {
+      if (e is List && e.length == 2 && e[0] is num && e[1] is String) {
+        lines.add(LyricLine(Duration(milliseconds: (e[0] as num).toInt()), e[1] as String));
+      }
+    }
+    return Lyrics(synced: lines, plain: j['plain'] as String?, instrumental: j['instrumental'] == true, source: j['source'] as String?);
+  }
 
   /// Index of the line being sung at [position], or -1 before the first.
   int lineAt(Duration position) {
@@ -54,31 +75,106 @@ class LyricsService {
   static final _cache = <String, Lyrics?>{};
   static final _pending = <String, Future<Lyrics?>>{};
 
-  /// Lyrics for [track], or null when none are found.
+  /// The song a track's saved lyrics belong to: a downloaded file maps to
+  /// the YouTube song it came from, so both share one copy. Set by the app.
+  static String? Function(Track track)? aliasFor;
+
+  /// Whether a track is downloaded; its lyrics are then kept on the phone.
+  static bool Function(Track track)? isDownloaded;
+
+  static String _key(Track t) => aliasFor?.call(t) ?? t.id;
+
+  /// Lyrics for [track], or null when none are found. Saved lyrics (of
+  /// downloaded songs) work offline.
   static Future<Lyrics?> forTrack(Track track) {
-    if (_cache.containsKey(track.id)) return Future.value(_cache[track.id]);
-    return _pending[track.id] ??= _lookup(track).then((l) {
-      _pending.remove(track.id);
-      return _cache[track.id] = l;
+    final key = _key(track);
+    if (_cache.containsKey(key)) return Future.value(_cache[key]);
+    return _pending[key] ??= _resolve(track, key).then((l) {
+      _pending.remove(key);
+      return _cache[key] = l;
     });
   }
 
+  /// Fetches and saves the lyrics of a song being downloaded, so they are
+  /// there offline with the file.
+  static Future<void> keep(Track track) async {
+    final key = _key(track);
+    final saved = await _read(key);
+    if (saved != null && (saved.hasSynced || saved.instrumental)) return;
+    final l = await forTrack(track);
+    if (l != null) await _write(key, l);
+  }
+
+  static Future<Lyrics?> _resolve(Track track, String key) async {
+    final saved = await _read(key);
+    // Timed lyrics are final; plain ones are worth replacing when a timed
+    // version turns up later.
+    if (saved != null && (saved.hasSynced || saved.instrumental)) return saved;
+    final online = await _lookup(track);
+    if (online == null) return saved;
+    if (saved != null && !online.hasSynced && !online.instrumental) return saved;
+    if (saved != null || (isDownloaded?.call(track) ?? false)) unawaited(_write(key, online));
+    return online;
+  }
+
+  // ── Saved lyrics ──────────────────────────────────────────────────────
+
+  static Future<File?> _file(String key) async {
+    try {
+      final dir = Directory('${(await getApplicationSupportDirectory()).path}/lyrics');
+      return File('${dir.path}/${key.replaceAll(RegExp(r'[^\w\-]'), '_')}.json');
+    } catch (_) {
+      return null; // No storage (tests, unsupported platform).
+    }
+  }
+
+  static Future<Lyrics?> _read(String key) async {
+    try {
+      final f = await _file(key);
+      if (f == null || !f.existsSync()) return null;
+      return Lyrics.fromJson(jsonDecode(await f.readAsString()));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _write(String key, Lyrics l) async {
+    try {
+      final f = await _file(key);
+      if (f == null) return;
+      await f.parent.create(recursive: true);
+      await f.writeAsString(jsonEncode(l.toJson()), flush: true);
+    } catch (_) {}
+  }
+
+  // ── Looking up ────────────────────────────────────────────────────────
+
   static Future<Lyrics?> _lookup(Track track) async {
-    final title = _strip(track.title);
-    // Only the main artist: "Burna Boy, Davido" and "Rema x Selena" → first.
-    final artist = _strip(track.artist ?? '').split(RegExp(r'\s*(?:,|&|\sx|\sand)\s+')).first.trim();
+    var rawTitle = track.title, rawArtist = track.artist ?? '';
+    // A downloaded file: "artist" is the site it came from, and the title is
+    // often "Artist - Song (Official Video)".
+    if (track.source == TrackSource.file) {
+      final site = rawArtist.contains('.') || rawArtist == 'Downloaded';
+      (rawArtist, rawTitle) = cleanSongTitle(rawTitle, site ? '' : rawArtist);
+    }
+    final title = _strip(rawTitle);
+    final artists = _artists(rawArtist);
+    // Only the main artist for searching: "Burna Boy, Davido" → first.
+    final artist = artists.firstOrNull ?? '';
     final secs = track.duration?.inSeconds;
 
     final (lrclib, netease) = await (
-      _lrclib(title, artist, secs),
-      _netease(title, artist, secs),
+      _lrclib(title, artist, artists, secs),
+      _netease(title, artist, artists, secs),
     ).wait;
-    for (final l in [lrclib, netease]) {
-      if (l != null && l.hasSynced) return l;
-    }
-    if (lrclib?.instrumental ?? false) return lrclib;
+    // Both have timed lines: the one closest in length is the same
+    // recording, so its timing fits best.
+    final synced = [lrclib, netease].whereType<_Found>().where((f) => f.lyrics.hasSynced).toList()
+      ..sort((a, b) => a.off.compareTo(b.off));
+    if (synced.isNotEmpty) return synced.first.lyrics;
+    if (lrclib?.lyrics.instrumental ?? false) return lrclib!.lyrics;
     // No timed lines anywhere: the best plain text.
-    if (lrclib?.plain?.isNotEmpty ?? false) return lrclib;
+    if (lrclib?.lyrics.plain?.isNotEmpty ?? false) return lrclib!.lyrics;
     if (track.isYouTube) {
       final yt = await _youtubeMusic(track.ref);
       if (yt != null) return yt;
@@ -89,8 +185,8 @@ class LyricsService {
 
   // ── LRCLIB ────────────────────────────────────────────────────────────
 
-  static Future<Lyrics?> _lrclib(String title, String artist, int? secs) async {
-    Lyrics? parse(Map<String, dynamic> r) {
+  static Future<_Found?> _lrclib(String title, String artist, List<String> artists, int? secs) async {
+    Lyrics? parse(Map r) {
       final synced = parseLrc((r['syncedLyrics'] as String?) ?? '');
       final plain = (r['plainLyrics'] as String?)?.trim();
       final instrumental = r['instrumental'] == true;
@@ -98,64 +194,71 @@ class LyricsService {
       return Lyrics(synced: synced, plain: plain, instrumental: instrumental, source: 'LRCLIB');
     }
 
-    if (artist.isNotEmpty) {
-      final exact = await _getJson(Uri.https('lrclib.net', '/api/get', {
-        'track_name': title,
-        'artist_name': artist,
-        'duration': ?secs?.toString(),
-      }));
-      if (exact is Map<String, dynamic>) {
-        final l = parse(exact);
-        if (l != null && (l.hasSynced || l.instrumental)) return l;
+    // Several searches at once, since songs are filed in different ways:
+    // the exact entry, a free search, a search by fields, and the title
+    // alone (in case the artist is spelt differently).
+    final responses = await Future.wait([
+      if (artist.isNotEmpty)
+        _getJson(Uri.https('lrclib.net', '/api/get', {'track_name': title, 'artist_name': artist, 'duration': ?secs?.toString()})),
+      _getJson(Uri.https('lrclib.net', '/api/search', {'q': '$artist $title'.trim()})),
+      if (artist.isNotEmpty) _getJson(Uri.https('lrclib.net', '/api/search', {'track_name': title, 'artist_name': artist})),
+      if (artist.isNotEmpty) _getJson(Uri.https('lrclib.net', '/api/search', {'track_name': title})),
+    ]);
+    final byId = <Object?, Map>{};
+    for (final r in responses) {
+      for (final e in r is List ? r.whereType<Map>() : r is Map ? [r] : const <Map>[]) {
+        byId.putIfAbsent(e['id'] ?? e.hashCode, () => e);
       }
-    }
-    final results = await _getJson(Uri.https('lrclib.net', '/api/search', {'q': '$artist $title'.trim()}));
-    if (results is! List || results.isEmpty) return null;
-    final list = results.whereType<Map<String, dynamic>>().where((r) => _similar(r['trackName'] as String?, title) >= 0.5).toList();
-    if (list.isEmpty) return null;
-    // Timed lyrics matter most (they scroll with the song), then the same
-    // length (the same recording, so the timing fits), then the title. A
-    // close title counts: the same song is often filed as "Mapenzi Run
-    // Dunia" and "Mapenzi Yana Run Dunia".
-    double score(Map<String, dynamic> r) {
-      var s = 0.0;
-      if ((r['syncedLyrics'] as String?)?.isNotEmpty ?? false) s += 5;
-      final d = (r['duration'] as num?)?.round();
-      if (secs != null && d != null) {
-        final off = (d - secs).abs();
-        s += off <= 3 ? 4 : off <= 8 ? 2 : off > 20 ? -4 : 0;
-      }
-      s += 3 * _similar(r['trackName'] as String?, title);
-      if (artist.isNotEmpty && _similar(r['artistName'] as String?, artist) >= 0.5) s += 1;
-      return s;
     }
 
-    list.sort((a, b) => score(b).compareTo(score(a)));
-    return parse(list.first);
+    // Timed lyrics matter most (they scroll with the song), then the same
+    // length (the same recording, so the timing fits), then how close the
+    // title is. A close title counts: the same song is often filed as
+    // "Mapenzi Run Dunia" and "Mapenzi Yana Run Dunia".
+    _Scored? best;
+    for (final r in byId.values) {
+      final t = _similar(r['trackName'] as String?, title);
+      if (t < 0.5) continue;
+      final artistOk = artists.isEmpty || _artistMatch(r['artistName'] as String?, artists);
+      final d = (r['duration'] as num?)?.round();
+      final off = secs == null || d == null ? 30 : (d - secs).abs();
+      // Another artist's song with a similar name: only if it is clearly the
+      // same recording.
+      if (!artistOk && !(t == 1 && off <= 2)) continue;
+      var score = 3 * t + (artistOk ? 1 : 0);
+      if ((r['syncedLyrics'] as String?)?.isNotEmpty ?? false) score += 5;
+      if (secs != null && d != null) score += off <= 3 ? 4 : off <= 8 ? 2 : off > 20 ? -4 : 0;
+      final l = parse(r);
+      if (l == null) continue;
+      if (best == null || score > best.score) best = _Scored(score, _Found(l, off));
+    }
+    return best?.found;
   }
 
   // ── NetEase ───────────────────────────────────────────────────────────
 
-  static Future<Lyrics?> _netease(String title, String artist, int? secs) async {
+  static Future<_Found?> _netease(String title, String artist, List<String> artists, int? secs) async {
     final found = await _getJson(Uri.https('music.163.com', '/api/search/get', {
       's': '$artist $title'.trim(),
       'type': '1',
-      'limit': '8',
+      'limit': '12',
     }));
     final songs = _at(found, const ['result', 'songs']);
     if (songs is! List) return null;
-    // A song whose title matches, by the same artist when we know it, and
-    // about as long: remixes and covers are skipped.
+    // A song whose title matches closely, by the same artist when we know
+    // it, and about as long: remixes and covers are skipped.
     Map? best;
+    var bestScore = -1.0, bestOff = 30;
     for (final s in songs.whereType<Map>()) {
-      final name = s['name'] as String?;
-      final artists = (s['artists'] as List?)?.whereType<Map>().map((a) => a['name'] as String? ?? '').toList() ?? const [];
+      final t = _similar(s['name'] as String?, title);
+      if (t < 0.75) continue;
+      final names = (s['artists'] as List?)?.whereType<Map>().map((a) => a['name'] as String? ?? '').join(', ');
+      if (artists.isNotEmpty && !_artistMatch(names, artists)) continue;
       final ms = (s['duration'] as num?)?.toInt();
-      if (!_same(name, title)) continue;
-      if (artist.isNotEmpty && !artists.any((a) => _same(a, artist))) continue;
-      if (secs != null && ms != null && (ms / 1000 - secs).abs() > 6) continue;
-      best = s;
-      break;
+      final off = secs == null || ms == null ? 30 : (ms / 1000 - secs).abs().round();
+      if (secs != null && ms != null && off > 6) continue;
+      final score = 3 * t + (off <= 3 ? 2 : 0);
+      if (score > bestScore) (best, bestScore, bestOff) = (s, score, off);
     }
     if (best == null) return null;
     final lyric = await _getJson(Uri.https('music.163.com', '/api/song/lyric', {'id': '${best['id']}', 'lv': '1'}));
@@ -163,7 +266,7 @@ class LyricsService {
     if (lrc == null || lrc.isEmpty) return null;
     final lines = parseLrc(lrc).where((l) => !_credit.hasMatch(l.text)).toList();
     if (lines.length < 4) return null;
-    return Lyrics(synced: lines, source: 'NetEase Cloud Music');
+    return _Found(Lyrics(synced: lines, source: 'NetEase Cloud Music'), bestOff);
   }
 
   // Credit lines NetEase puts at the top ("作词 : …", "Composer: …").
@@ -279,7 +382,7 @@ class LyricsService {
   /// bracketed extras ignored.
   static bool _same(String? a, String b) {
     if (a == null) return false;
-    String norm(String s) => _strip(s).toLowerCase().replaceAll(RegExp(r"[^\p{L}\p{N}]+", unicode: true), '');
+    String norm(String s) => _fold(_strip(s).toLowerCase()).replaceAll(RegExp(r"[^\p{L}\p{N}]+", unicode: true), '');
     final x = norm(a), y = norm(b);
     return x.isNotEmpty && y.isNotEmpty && (x == y || x.startsWith(y) || y.startsWith(x));
   }
@@ -291,11 +394,39 @@ class LyricsService {
     if (a == null) return 0;
     if (_same(a, b)) return 1;
     Set<String> words(String s) =>
-        _strip(s).toLowerCase().split(RegExp(r"[^\p{L}\p{N}]+", unicode: true)).where((w) => w.isNotEmpty).toSet();
+        _fold(_strip(s).toLowerCase()).split(RegExp(r"[^\p{L}\p{N}]+", unicode: true)).where((w) => w.isNotEmpty).toSet();
     final x = words(a), y = words(b);
     if (x.isEmpty || y.isEmpty) return 0;
     final shorter = x.length <= y.length ? x : y, longer = identical(shorter, x) ? y : x;
     return shorter.where(longer.contains).length / shorter.length;
+  }
+
+  /// The artists named in "A, B & C feat. D" / "A x B" / "A and B".
+  static List<String> _artists(String s) => s
+      .replaceAll(RegExp(r'\s+(feat\.?|ft\.?|featuring)\s+', caseSensitive: false), ', ')
+      .split(RegExp(r'\s*(?:,|&|\s[xX×]\s|\sand\s|\swith\s)\s*'))
+      .map((a) => a.trim())
+      .where((a) => a.isNotEmpty && a.toLowerCase() != 'various artists')
+      .toList();
+
+  /// Whether any artist in [found] is one of ours ("Ali Kiba" = "Alikiba").
+  static bool _artistMatch(String? found, List<String> ours) {
+    if (found == null) return false;
+    final theirs = _artists(found);
+    return theirs.any((t) => ours.any((o) => _same(t, o)));
+  }
+
+  /// Accents removed, so "Comment ça va" matches "Comment ca va".
+  static String _fold(String s) {
+    const from = 'àáâäãåāèéêëēìíîïīòóôöõøōùúûüūçñýÿ';
+    const to = 'aaaaaaaeeeeeiiiiiooooooouuuuucnyy';
+    final b = StringBuffer();
+    for (final r in s.runes) {
+      final c = String.fromCharCode(r);
+      final i = from.indexOf(c);
+      b.write(i < 0 ? c : to[i]);
+    }
+    return b.toString();
   }
 
   /// "feat. X", "ft X", "(Remix)" and the like confuse the lookup.
@@ -305,6 +436,21 @@ class LyricsService {
       .trim();
 }
 
+/// Lyrics a source found, and how far (seconds) its song's length is from
+/// ours; 30 when unknown.
+class _Found {
+  const _Found(this.lyrics, this.off);
+  final Lyrics lyrics;
+  final int off;
+}
+
+class _Scored {
+  const _Scored(this.score, this.found);
+  final double score;
+  final _Found found;
+}
+
+final _label = RegExp(r'^\[[^\]]*\]$');
 final _lrcTime = RegExp(r'\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]');
 
 /// Parses LRC text ("[01:02.34] line") into timed lines, sorted.
@@ -314,6 +460,8 @@ List<LyricLine> parseLrc(String lrc) {
     final stamps = _lrcTime.allMatches(raw).toList();
     if (stamps.isEmpty) continue;
     final text = raw.substring(stamps.last.end).trim();
+    // Section labels some sources include ("[Intro: Kizz Daniel]", "[Chorus]").
+    if (_label.hasMatch(text)) continue;
     for (final m in stamps) {
       final frac = m.group(3) ?? '0';
       final ms = int.parse(frac.padRight(3, '0').substring(0, 3));
