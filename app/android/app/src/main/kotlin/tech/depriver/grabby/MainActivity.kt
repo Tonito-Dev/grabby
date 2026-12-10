@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ClipData
 import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -45,6 +46,17 @@ class MainActivity : FlutterActivity() {
         // Opens or shares a downloaded file so the receiving app may read it:
         // through its media library entry, or our file provider as a fallback.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "grabby/files").setMethodCallHandler { call, result ->
+            // The phone's media volume, as 0..1, for the player's volume gesture.
+            if (call.method == "getVolume" || call.method == "setVolume") {
+                val audio = getSystemService(AudioManager::class.java)
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                if (call.method == "setVolume") {
+                    val value = (call.argument<Double>("value") ?: 0.0).coerceIn(0.0, 1.0)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(value * max).toInt(), 0)
+                }
+                result.success(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / max)
+                return@setMethodCallHandler
+            }
             if (call.method == "notificationSettings") {
                 val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                 result.success(try { startActivity(intent); true } catch (e: Exception) { false })

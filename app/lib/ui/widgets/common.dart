@@ -157,6 +157,8 @@ class FileThumb extends StatelessWidget {
               child: child,
             ),
           ),
+          // Media badge for videos and music; photos speak for themselves.
+          if (kind == FileKind.video || kind == FileKind.audio)
           Positioned(
             right: 4,
             bottom: 4,

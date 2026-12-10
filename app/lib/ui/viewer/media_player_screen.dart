@@ -7,12 +7,14 @@ import 'package:flutter/services.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/format.dart';
 import '../../core/platform.dart';
 import '../../models/download_item.dart';
 import '../../models/file_kind.dart';
 import '../../services/download_manager.dart';
+import '../../services/system_volume.dart';
 import '../widgets/common.dart';
 
 /// Full-screen player for downloaded videos and music.
@@ -46,10 +48,12 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
   bool _loop = false;
   bool _remaining = false;
   double _speed = 1;
-  double _volume = 1;
+  double _volume = 1; // The phone's media volume on Android, the player's own elsewhere.
+  bool _muted = false;
   bool _landscape = false;
   Timer? _hide;
   bool _endHandled = false;
+  bool _awake = false;
 
   // Scrubbing (slider or horizontal drag): the time being previewed.
   Duration? _scrub;
@@ -83,6 +87,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
     _volumeTimer?.cancel();
     _c?.removeListener(_onTick);
     _c?.dispose();
+    _keepAwake(false);
     _flash.dispose();
     _bars.dispose();
     if (Platforms.isMobile) {
@@ -120,19 +125,39 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
     }
     await c.setLooping(_loop);
     await c.setPlaybackSpeed(_speed);
-    await c.setVolume(_volume);
+    await c.setVolume(_playerGain);
     c.addListener(_onTick);
     setState(() => _c = c);
     if (Platforms.isMobile && !_isAudio) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     await c.play();
     _bars.repeat();
     _scheduleHide();
+    // A very low media volume makes videos sound silent: show the level.
+    final system = await SystemVolume.get();
+    if (system != null && mounted) {
+      setState(() => _volume = system);
+      if (system < 0.3 && !_muted) _flashVolume(const Duration(milliseconds: 2200));
+    }
+  }
+
+  /// The player's own gain: full on Android (the phone's volume does the
+  /// rest), the chosen level elsewhere, zero when muted.
+  double get _playerGain => _muted ? 0 : (SystemVolume.supported ? 1 : _volume);
+
+  void _flashVolume([Duration hold = const Duration(milliseconds: 900)]) {
+    setState(() => _showVolume = true);
+    _volumeTimer?.cancel();
+    _volumeTimer = Timer(hold, () {
+      if (mounted) setState(() => _showVolume = false);
+    });
   }
 
   void _onTick() {
     final c = _c;
     if (c == null) return;
     final v = c.value;
+    // Keep the screen on only while a video is actually playing.
+    _keepAwake(v.isPlaying && !_isAudio);
     if (v.isPlaying) {
       if (!_bars.isAnimating) _bars.repeat();
     } else if (_bars.isAnimating) {
@@ -147,6 +172,12 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
         _showControls(stay: true);
       }
     }
+  }
+
+  void _keepAwake(bool on) {
+    if (on == _awake) return;
+    _awake = on;
+    WakelockPlus.toggle(enable: on).catchError((_) {});
   }
 
   // ── Controls visibility ──────────────────────────────────────────────
@@ -238,9 +269,8 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
 
   Future<void> _toggleMute() async {
     HapticFeedback.selectionClick();
-    final v = _volume > 0 ? 0.0 : 1.0;
-    setState(() => _volume = v);
-    await _c?.setVolume(v);
+    setState(() => _muted = !_muted);
+    await _c?.setVolume(_playerGain);
   }
 
   void _rotate() {
@@ -326,18 +356,27 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
     _scheduleHide();
   }
 
+  Future<void> _onVDragStart(DragStartDetails d) async {
+    // The volume keys may have changed it since: start from the real level.
+    final system = await SystemVolume.get();
+    if (system != null && mounted) setState(() => _volume = system);
+  }
+
   void _onVDragUpdate(DragUpdateDetails d, double height) {
     if (_locked || _c == null) return;
     final v = (_volume - d.delta.dy / (height * 0.6)).clamp(0.0, 1.0);
+    final unmute = _muted && v > _volume;
     setState(() {
       _volume = v;
-      _showVolume = true;
+      if (unmute) _muted = false;
     });
-    _c?.setVolume(v);
-    _volumeTimer?.cancel();
-    _volumeTimer = Timer(const Duration(milliseconds: 900), () {
-      if (mounted) setState(() => _showVolume = false);
-    });
+    if (SystemVolume.supported) {
+      SystemVolume.set(v);
+      if (unmute) _c?.setVolume(_playerGain);
+    } else {
+      _c?.setVolume(_playerGain);
+    }
+    _flashVolume();
   }
 
   // ── Build ────────────────────────────────────────────────────────────
@@ -427,6 +466,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
             onHorizontalDragUpdate: (d) => _onHDragUpdate(d, box.maxWidth),
             onHorizontalDragEnd: _onHDragEnd,
             onHorizontalDragCancel: _onHDragEnd,
+            onVerticalDragStart: side == 1 ? _onVDragStart : null,
             onVerticalDragUpdate: side == 1 ? (d) => _onVDragUpdate(d, box.maxHeight) : null,
           ),
         ),
@@ -493,12 +533,13 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
         opacity: _showVolume ? 1 : 0,
         duration: const Duration(milliseconds: 200),
         child: Align(
-          alignment: const Alignment(0.82, 0),
+          // Right edge, above the transport row so it never covers Next.
+          alignment: const Alignment(0.94, -0.42),
           child: _Frost(
             radius: 22,
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(_volume == 0 ? IconsaxPlusBroken.volume_slash : _volume < 0.5 ? IconsaxPlusBroken.volume_low : IconsaxPlusBroken.volume_high,
+              Icon(_muted || _volume == 0 ? IconsaxPlusBroken.volume_slash : _volume < 0.5 ? IconsaxPlusBroken.volume_low : IconsaxPlusBroken.volume_high,
                   color: Colors.white, size: 20),
               const SizedBox(height: 10),
               SizedBox(
@@ -647,7 +688,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                       if (!_isAudio) _ToolButton(icon: _locked ? IconsaxPlusBroken.lock_1 : IconsaxPlusBroken.unlock, label: 'Lock', onTap: _toggleLock),
                       _ToolButton(icon: _loop ? IconsaxPlusBroken.repeate_one : IconsaxPlusBroken.repeat, label: _loop ? 'Repeat one' : 'Repeat', active: _loop, onTap: _toggleLoop),
-                      _ToolButton(icon: _volume == 0 ? IconsaxPlusBroken.volume_slash : IconsaxPlusBroken.volume_high, label: _volume == 0 ? 'Muted' : 'Sound', active: _volume == 0, onTap: _toggleMute),
+                      _ToolButton(icon: _muted ? IconsaxPlusBroken.volume_slash : IconsaxPlusBroken.volume_high, label: _muted ? 'Muted' : 'Sound', active: _muted, onTap: _toggleMute),
                       _ToolButton(icon: IconsaxPlusBroken.timer_1, label: '${_fmtSpeed(_speed)}×', active: _speed != 1, onTap: _pickSpeed),
                       if (Platforms.isMobile && !_isAudio)
                         _ToolButton(icon: _landscape ? IconsaxPlusBroken.rotate_left : IconsaxPlusBroken.rotate_right, label: 'Rotate', onTap: _rotate),
