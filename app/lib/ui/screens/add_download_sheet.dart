@@ -9,12 +9,14 @@ import '../../models/download_item.dart';
 import '../../models/file_kind.dart';
 import '../../models/media_info.dart';
 import '../../services/download_manager.dart';
+import '../../services/instagram.dart';
 import '../../services/media_resolver.dart';
 import '../theme/neu_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/grab_button.dart';
 import '../widgets/top_toast.dart';
 import '../widgets/neu.dart';
+import 'instagram_sign_in.dart';
 
 /// Opens the "New download" flow: a sheet on phones, a dialog on wide screens.
 Future<void> showAddDownload(BuildContext context, DownloadManager manager, {String? url}) {
@@ -65,6 +67,7 @@ class _AddDownloadViewState extends State<AddDownloadView> {
   bool _starting = false;
   int _request = 0;
   bool _noYtdlpHint = false;
+  bool _needsInstagram = false;
 
   @override
   void initState() {
@@ -102,6 +105,7 @@ class _AddDownloadViewState extends State<AddDownloadView> {
     setState(() {
       _phase = _Phase.loading;
       _error = null;
+      _needsInstagram = false;
       _info = null;
       _selected = null;
     });
@@ -126,7 +130,15 @@ class _AddDownloadViewState extends State<AddDownloadView> {
       setState(() {
         _phase = _Phase.error;
         _error = _friendly(e);
+        _needsInstagram = e is InstagramSignInRequired;
       });
+    }
+  }
+
+  Future<void> _signInToInstagram() async {
+    if (await signInToInstagram(context) && mounted) {
+      showToast(context, 'Signed in to Instagram', icon: IconsaxPlusBroken.tick_circle, iconColor: context.neu.success);
+      await _resolve();
     }
   }
 
@@ -248,7 +260,9 @@ class _AddDownloadViewState extends State<AddDownloadView> {
             child: switch (_phase) {
               _Phase.idle => const _IdleHint(key: ValueKey('idle')),
               _Phase.loading => const _Loading(key: ValueKey('loading')),
-              _Phase.error => _ErrorCard(key: const ValueKey('error'), message: _error ?? '', onRetry: _resolve),
+              _Phase.error => _needsInstagram
+                  ? _InstagramCard(key: const ValueKey('instagram'), message: _error ?? '', onSignIn: _signInToInstagram)
+                  : _ErrorCard(key: const ValueKey('error'), message: _error ?? '', onRetry: _resolve),
               _Phase.ready => _Result(
                   key: const ValueKey('ready'),
                   info: _info!,
@@ -348,6 +362,49 @@ class _ErrorCard extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(child: Text(message, style: Theme.of(context).textTheme.bodyMedium)),
           TextButton(onPressed: onRetry, child: Text('Retry', style: TextStyle(color: neu.accent))),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Asks the user to sign in to Instagram, then resolves the link again.
+class _InstagramCard extends StatelessWidget {
+  const _InstagramCard({super.key, required this.message, required this.onSignIn});
+
+  final String message;
+  final VoidCallback onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final neu = context.neu;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+      child: Neu(
+        radius: 22,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const IconBadge(icon: IconsaxPlusBroken.instagram, color: Color(0xFFE1306C), size: 40),
+            const SizedBox(width: 14),
+            Expanded(child: Text(message, style: theme.textTheme.bodyMedium)),
+          ]),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 46,
+            child: FilledButton.icon(
+              onPressed: onSignIn,
+              icon: const Icon(IconsaxPlusBroken.login, size: 20),
+              label: const Text('Sign in to Instagram'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'You sign in on instagram.com. You only need to do this once.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: neu.textTertiary),
+          ),
         ]),
       ),
     );

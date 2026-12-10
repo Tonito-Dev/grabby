@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform.dart';
 import '../../services/download_manager.dart';
+import '../../services/instagram.dart';
 import '../../services/settings_controller.dart';
 import '../theme/neu_theme.dart';
 import '../theme/accent_engine.dart';
@@ -12,6 +13,7 @@ import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/mobile_list.dart';
 import '../widgets/neu.dart';
+import 'instagram_sign_in.dart';
 
 const kAppVersion = '2.0.0';
 
@@ -174,6 +176,11 @@ class SettingsScreen extends StatelessWidget {
                     ),
                 ]),
                 const SizedBox(height: 26),
+                if (InstagramSession.supported) ...[
+                  const SectionLabel('Accounts'),
+                  const _Group(children: [_InstagramRow()]),
+                  const SizedBox(height: 26),
+                ],
                 const SectionLabel('Storage'),
                 _Group(children: [
                   _Row(
@@ -268,6 +275,65 @@ class _Row extends StatelessWidget {
     );
     if (onTap == null) return content;
     return InkWell(onTap: onTap, borderRadius: BorderRadius.circular(24), child: content);
+  }
+}
+
+/// Instagram sign-in status, with sign in and sign out.
+class _InstagramRow extends StatefulWidget {
+  const _InstagramRow();
+
+  @override
+  State<_InstagramRow> createState() => _InstagramRowState();
+}
+
+class _InstagramRowState extends State<_InstagramRow> {
+  bool? _signedIn;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final v = await InstagramSession.isSignedIn;
+    if (mounted) setState(() => _signedIn = v);
+  }
+
+  Future<void> _tap() async {
+    if (_signedIn == true) {
+      final ok = await confirm(
+        context,
+        title: 'Sign out of Instagram?',
+        message: 'grabby forgets your Instagram session. Sign in again to download Instagram posts.',
+        confirmLabel: 'Sign out',
+      );
+      if (!ok) return;
+      await InstagramSession.signOut();
+      if (mounted) showToast(context, 'Signed out of Instagram', icon: IconsaxPlusBroken.logout);
+    } else if (await signInToInstagram(context) && mounted) {
+      showToast(context, 'Signed in to Instagram', icon: IconsaxPlusBroken.tick_circle, iconColor: context.neu.success);
+    }
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final signedIn = _signedIn == true;
+    return _Row(
+      icon: IconsaxPlusBroken.instagram,
+      color: const Color(0xFFE1306C),
+      title: 'Instagram',
+      subtitle: switch (_signedIn) {
+        null => 'Checking…',
+        true => 'Signed in · posts, reels and carousels',
+        false => 'Sign in to download posts and reels',
+      },
+      trailing: signedIn
+          ? Text('Sign out', style: TextStyle(color: context.neu.danger, fontWeight: FontWeight.w600))
+          : const _Chevron(),
+      onTap: _signedIn == null ? null : _tap,
+    );
   }
 }
 

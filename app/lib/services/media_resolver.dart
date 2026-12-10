@@ -7,6 +7,7 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../core/format.dart';
 import '../core/platform.dart';
 import '../models/media_info.dart';
+import 'instagram.dart';
 import 'social_extractors.dart';
 
 /// A user agent that file hosts treat like a regular browser.
@@ -66,13 +67,12 @@ class MediaResolver {
     final site = await SocialExtractors.forSite(url);
     if (site != null) return site;
     if (SocialExtractors.isInstagram(url)) {
-      // Instagram only shows posts to signed-in users, so there is nothing
-      // public to read. Try the page's preview tags; usually they are absent.
+      // Instagram only shows posts to signed-in users: read the post with
+      // the user's own session from the built-in browser.
+      if (InstagramSession.supported) return InstagramExtractor.resolve(url);
       final og = await SocialExtractors.openGraph(url).catchError((_) => null);
       if (og != null) return og;
-      throw Exception(
-          'Instagram only shows this post to signed-in users, so grabby cannot download it. '
-          'On a computer with yt-dlp installed, Instagram links work.');
+      throw Exception('Instagram only shows posts to signed-in users. Install yt-dlp to download from Instagram on this computer.');
     }
 
     final direct = await _probeDirect(url, headers: headers);

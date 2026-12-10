@@ -121,7 +121,8 @@ class SocialExtractors {
       }
     } else {
       final play = video['playAddr'] as String?;
-      final height = (video['height'] as num?)?.toInt();
+      final vw = (video['width'] as num?)?.toInt(), vh = (video['height'] as num?)?.toInt();
+      final height = vw != null && vh != null ? (vw < vh ? vw : vh) : vh;
       if (play != null && play.isNotEmpty) {
         formats.add(_fmt('video', FormatType.video, height != null ? '${height}p' : 'Video', 'No watermark · MP4', 'mp4', '$base.mp4', play,
             recommended: true, headers: headers));
