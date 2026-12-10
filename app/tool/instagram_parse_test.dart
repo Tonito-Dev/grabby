@@ -101,4 +101,29 @@ void main() {
   test('a page without the post gives null', () {
     expect(InstagramExtractor.findMedia('<html><script type="application/json">{}</script></html>', 'NOPE'), isNull);
   });
+
+  test('public embed: real reel link gives quality and length', () {
+    const link = 'https://instagram.fmwz1-1.fna.fbcdn.net/o1/v/t2/f2/m367/AQM9WTTMjSsw3zwPAXnDD0Hi6SnyOE0SNveDm_CDDmV3Cbfg1hsQAM-sAv5upWV7REw-QFId5UKoRnQEE1lUp2ANL26cGL68JRjY7qE.mp4?_nc_cat=102&_nc_oc=AdpCxZhcwpnGefhvj0yoZUKsKjIiBIvp7yD4qgGgBSwZPYcUrY7ATkwXJHoIATqsRDE&_nc_sid=5e9851&_nc_ht=instagram.fmwz1-1.fna.fbcdn.net&_nc_ohc=EwI-lLnrwJIQ7kNvwE6Ti7y&efg=eyJ2ZW5jb2RlX3RhZyI6Inhwdl9wcm9ncmVzc2l2ZS5JTlNUQUdSQU0uQ0xJUFMuQzMuNzIwLmRhc2hfYmFzZWxpbmVfMV92MSIsInhwdl9hc3NldF9pZCI6MTY2NTM5MTQxNDMyNzc1NiwiYXNzZXRfYWdlX2RheXMiOjcyNCwidmlfdXNlY2FzZV9pZCI6MTAwOTksImR1cmF0aW9uX3MiOjU0LCJ1cmxnZW5fc291cmNlIjoid3d3In0%3D&ccb=17-1&vs=2850ebe4c090b0a6&_nc_vs=HBksFQIYQGlnX2VwaGVtZXJhbC9BNDQxQTFENDZFRTNEQkNEOUI2NUVDRjRCM0M5OEQ4RV92aWRlb19kYXNoaW5pdC5tcDQVAALIARIAFQIYRmlnX3hwdl9yZWVsc19wZXJtYW5lbnRfc3JfcHJvZC82MTYxMTkzMDA5ODY1MDdfNDU5OTE0Mzk2NjE5MzM5Mjc2Ni5tcDQVAgLIARIAKAAYABsDiAd1c2Vfb2lsATEScHJvZ3Jlc3NpdmVfcmVjaXBlATESY29weV9zYW1wbGVfZ3JvdXBzATEVAAAmmOfN-sSq9QUVAigCQzMsF0BLAAAAAAAAGBJkYXNoX2Jhc2VsaW5lXzFfdjERAHX-B2XmnQEA&_nc_gid=g1gk4GvhalEJGazsqQQPYw&_nc_map=urlgen_bucketless&_nc_zt=28&_nc_enc=U3mZTWwHyd5hv2_hGn_23QMShIhr-6SLBy33a73nKtSD4bauPKwruHGkMbz65sALJy8rp2AumZ8R-jEGVv85BL7dgsto1ynCnpKS_u98hogbZNeEbz-IniiagRs&oh=00_AQUU-6BE3g_L68LMAdWluXvJJa46FAIBINDoTKt4TmAB5w&oe=6B20124F';
+    final info = InstagramEmbed(
+      media: const [EmbedMedia(true, link, 'https://cdn/poster.jpg')],
+      user: 'sunshinenateastro',
+      caption: 'Jupiter & Moon Friday the 13th\n#jupiter #moon',
+    ).toMediaInfo('https://www.instagram.com/reel/DDmBy_zRria/', 'DDmBy_zRria');
+    expect(info.title, 'Jupiter & Moon Friday the 13th');
+    expect(info.author, '@sunshinenateastro · Instagram');
+    expect(info.thumbnail, 'https://cdn/poster.jpg');
+    expect(info.duration, const Duration(seconds: 54));
+    final video = info.formats.single;
+    expect(video.type, FormatType.video);
+    expect(video.label, '720p');
+    expect(video.filename, endsWith('.mp4'));
+  });
+
+  test('public embed: photos only', () {
+    final info = InstagramEmbed(media: const [EmbedMedia(false, 'https://cdn/a.jpg'), EmbedMedia(false, 'https://cdn/b.jpg')], user: 'natgeo')
+        .toMediaInfo('u', 'Bbz8n3SDIeR');
+    expect(info.formats.map((f) => f.label), ['Photo 1', 'Photo 2']);
+    expect(info.formats.every((f) => f.type == FormatType.image), isTrue);
+    expect(info.thumbnail, 'https://cdn/a.jpg');
+  });
 }

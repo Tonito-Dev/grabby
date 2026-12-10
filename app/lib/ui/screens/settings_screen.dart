@@ -326,8 +326,8 @@ class _InstagramRowState extends State<_InstagramRow> {
       title: 'Instagram',
       subtitle: switch (_signedIn) {
         null => 'Checking…',
-        true => 'Signed in · posts, reels and carousels',
-        false => 'Sign in to download posts and reels',
+        true => 'Signed in · private accounts you follow work too',
+        false => 'Optional · only for private accounts you follow',
       },
       trailing: signedIn
           ? Text('Sign out', style: TextStyle(color: context.neu.danger, fontWeight: FontWeight.w600))

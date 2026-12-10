@@ -58,6 +58,8 @@ String? extractUrl(String? text) {
   return match?.group(0);
 }
 
+final _trailingDots = RegExp(r'[.\s]+$');
+
 /// Makes [name] safe to use as a filename on every platform.
 String sanitizeFilename(String name, {int maxLength = 150}) {
   var cleaned = name
@@ -68,9 +70,11 @@ String sanitizeFilename(String name, {int maxLength = 150}) {
   if (cleaned.length > maxLength) {
     final dot = cleaned.lastIndexOf('.');
     final ext = dot > 0 && cleaned.length - dot <= 8 ? cleaned.substring(dot) : '';
-    cleaned = cleaned.substring(0, maxLength - ext.length) + ext;
+    cleaned = cleaned.substring(0, maxLength - ext.length).replaceFirst(_trailingDots, '') + ext;
   }
-  return cleaned;
+  // Trailing dots and spaces are invalid on Windows and read badly ("your..jpg").
+  cleaned = cleaned.replaceFirst(_trailingDots, '');
+  return cleaned.isEmpty ? 'download' : cleaned;
 }
 
 /// Best-effort filename from a URL path, without query or fragment.
