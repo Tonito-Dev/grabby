@@ -9,6 +9,7 @@ import '../core/platform.dart';
 import '../models/media_info.dart';
 import 'instagram.dart';
 import 'social_extractors.dart';
+import 'youtube_clients.dart';
 
 /// A user agent that file hosts treat like a regular browser.
 const kUserAgent =
@@ -220,42 +221,87 @@ class MediaResolver {
     final yt = YoutubeExplode();
     try {
       final video = await yt.videos.get(url);
-      final manifest = await yt.videos.streams.getManifest(video.id);
+      // The visionOS client has every quality, with picture and sound in
+      // separate files that are merged after download (Android). The default
+      // client adds the one ready-made 360p file that plays everywhere.
+      final (manifest, vision) = await (
+        yt.videos.streams.getManifest(video.id).then<StreamManifest?>((m) => m, onError: (_) => null),
+        visionosManifest(yt, video.id),
+      ).wait;
       final safeTitle = sanitizeFilename(video.title, maxLength: 120);
       final out = <MediaFormat>[];
 
-      final muxed = manifest.muxed.toList()
+      final audioStreams = (vision?.audioOnly.isNotEmpty ?? false)
+          ? vision!.audioOnly.toList()
+          : (manifest?.audioOnly.toList() ?? <AudioOnlyStreamInfo>[]);
+      audioStreams.sort((a, b) => b.bitrate.compareTo(a.bitrate));
+      AudioOnlyStreamInfo? bestAudio(StreamContainer c) =>
+          audioStreams.where((a) => a.container == c).firstOrNull;
+
+      // HD: one entry per height. H.264 MP4 up to 1080p (plays on every
+      // phone), VP9 WebM above that; each paired with matching sound.
+      if (Platforms.isAndroid && vision != null) {
+        final byHeight = <int, List<VideoOnlyStreamInfo>>{};
+        for (final v in vision.videoOnly) {
+          byHeight.putIfAbsent(v.videoResolution.height, () => []).add(v);
+        }
+        final heights = byHeight.keys.where((h) => h > 0).toList()..sort((a, b) => b.compareTo(a));
+        for (final h in heights) {
+          final options = byHeight[h]!;
+          VideoOnlyStreamInfo? pick(bool Function(VideoOnlyStreamInfo) test) =>
+              (options.where(test).toList()..sort((a, b) => b.bitrate.compareTo(a.bitrate))).firstOrNull;
+          final v = pick((v) => v.container == StreamContainer.mp4 && v.videoCodec.startsWith('avc1')) ??
+              pick((v) => v.container == StreamContainer.webM && v.videoCodec.startsWith('vp9'));
+          if (v == null) continue;
+          final a = bestAudio(v.container);
+          if (a == null) continue;
+          final ext = v.container == StreamContainer.mp4 ? 'mp4' : 'webm';
+          final fps = v.framerate.framesPerSecond > 30 ? ' · ${v.framerate.framesPerSecond.round()} fps' : '';
+          out.add(MediaFormat(
+            id: 'yt-v-${v.tag}+${a.tag}',
+            type: FormatType.video,
+            label: _qualityName(h),
+            detail: '${h}p$fps · ${ext.toUpperCase()}',
+            extension: ext,
+            filename: '$safeTitle.$ext',
+            downloadUrl: v.url.toString(),
+            audioUrl: a.url.toString(),
+            size: v.size.totalBytes + a.size.totalBytes,
+            acceptsRanges: true,
+            recommended: h == 1080 || (h < 1080 && !out.any((f) => f.recommended)),
+          ));
+        }
+      }
+
+      final muxed = (manifest?.muxed.toList() ?? <MuxedStreamInfo>[])
         ..sort((a, b) => b.videoResolution.height.compareTo(a.videoResolution.height));
-      final seen = <String>{};
       for (final s in muxed) {
-        final key = '${s.qualityLabel}-${s.container.name}';
-        if (!seen.add(key)) continue;
         final ext = s.container.name;
         out.add(MediaFormat(
           id: 'yt-v-${s.tag}',
           type: FormatType.video,
           label: _qualityName(s.videoResolution.height),
-          detail: '${s.qualityLabel} · ${ext.toUpperCase()}',
+          detail: '${s.qualityLabel} · ${ext.toUpperCase()} · ready to play',
           extension: ext,
           filename: '$safeTitle.$ext',
           downloadUrl: s.url.toString(),
           size: s.size.totalBytes,
           acceptsRanges: true,
-          recommended: out.isEmpty,
+          recommended: !out.any((f) => f.recommended),
         ));
       }
 
-      final audio = manifest.audioOnly.toList()
-        ..sort((a, b) => b.bitrate.compareTo(a.bitrate));
+      // Every sound-only stream, best first.
       final seenAudio = <String>{};
-      for (final s in audio) {
+      for (final s in audioStreams) {
         final ext = s.container.name == 'mp4' ? 'm4a' : s.container.name;
-        if (!seenAudio.add(ext)) continue;
+        final kbps = s.bitrate.kiloBitsPerSecond.round();
+        if (!seenAudio.add('$ext-$kbps')) continue;
         out.add(MediaFormat(
           id: 'yt-a-${s.tag}',
           type: FormatType.audio,
-          label: 'Audio',
-          detail: '${s.bitrate.kiloBitsPerSecond.round()} kbps · ${ext.toUpperCase()}',
+          label: switch (kbps) { >= 120 => 'High quality', >= 60 => 'Standard', _ => 'Data saver' },
+          detail: '$kbps kbps · ${ext.toUpperCase()}${ext == 'webm' ? ' (Opus)' : ' (AAC)'}',
           extension: ext,
           filename: '$safeTitle.$ext',
           downloadUrl: s.url.toString(),

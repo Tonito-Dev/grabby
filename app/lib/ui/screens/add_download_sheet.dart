@@ -18,11 +18,17 @@ import '../widgets/top_toast.dart';
 import '../widgets/neu.dart';
 import 'instagram_sign_in.dart';
 import '../viewer/open_download.dart';
+import '../../services/music/youtube_music.dart';
+import 'playlist_screen.dart';
 
 /// Opens the "New download" flow: a sheet on phones, a dialog on wide screens.
-Future<void> showAddDownload(BuildContext context, DownloadManager manager, {String? url}) {
+Future<void> showAddDownload(BuildContext context, DownloadManager manager, {String? url, bool preferAudio = false}) {
+  // A YouTube playlist link (not a single video in a playlist) opens the
+  // playlist, where every song can be played or downloaded.
+  final listId = url == null ? null : YouTubeMusic.playlistIdIn(url);
+  if (listId != null && url!.contains('/playlist')) return openPlaylist(context, manager, listId);
   final wide = MediaQuery.sizeOf(context).width >= 760;
-  final body = AddDownloadView(manager: manager, initialUrl: url, asDialog: wide);
+  final body = AddDownloadView(manager: manager, initialUrl: url, asDialog: wide, preferAudio: preferAudio);
   if (wide) {
     return showDialog<void>(
       context: context,
@@ -47,7 +53,10 @@ Future<void> showAddDownload(BuildContext context, DownloadManager manager, {Str
 }
 
 class AddDownloadView extends StatefulWidget {
-  const AddDownloadView({super.key, required this.manager, this.initialUrl, this.asDialog = false});
+  const AddDownloadView({super.key, required this.manager, this.initialUrl, this.asDialog = false, this.preferAudio = false});
+
+  /// Pre-select the best sound-only format (downloads started from Music).
+  final bool preferAudio;
 
   final DownloadManager manager;
   final String? initialUrl;
@@ -122,7 +131,8 @@ class _AddDownloadViewState extends State<AddDownloadView> {
         final hasVideo = info.formats.any((f) => f.type == FormatType.video);
         _selected = !hasVideo && photos.length > 1
             ? allPhotosFormat(photos)
-            : info.formats.firstWhere((f) => f.recommended, orElse: () => info.formats.first);
+            : (widget.preferAudio ? info.formats.where((f) => f.type == FormatType.audio && f.extension == 'm4a').firstOrNull : null) ??
+                info.formats.firstWhere((f) => f.recommended, orElse: () => info.formats.first);
         _phase = _Phase.ready;
         _noYtdlpHint = hint;
       });

@@ -12,6 +12,7 @@ import '../widgets/download_tile.dart';
 import '../widgets/file_icons.dart';
 import '../widgets/mobile_list.dart';
 import '../widgets/neu.dart';
+import '../widgets/mini_player.dart';
 
 /// Finished files, browsed by category folder (Video, Music, Compressed…).
 class LibraryScreen extends StatefulWidget {
@@ -134,7 +135,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               )
             else
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(pad, 0, pad, widget.compact ? 130 : 40),
+                padding: EdgeInsets.fromLTRB(pad, 0, pad, widget.compact ? BottomInset.of(context) : 40),
                 sliver: SliverList.separated(
                   itemCount: items.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -238,7 +239,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(pad, 0, pad, 130),
+              padding: EdgeInsets.fromLTRB(pad, 0, pad, BottomInset.of(context)),
               sliver: SliverList.list(children: [
                 if (!searching && folder == null)
                   MobileSection(

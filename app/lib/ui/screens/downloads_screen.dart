@@ -14,6 +14,7 @@ import '../widgets/download_tile.dart';
 import '../widgets/mobile_list.dart';
 import '../widgets/neu.dart';
 import 'add_download_sheet.dart';
+import '../widgets/mini_player.dart';
 
 enum _Filter { all, active, done, failed }
 
@@ -161,7 +162,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               )
             else
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(pad, 16, pad, 130),
+                padding: EdgeInsets.fromLTRB(pad, 16, pad, BottomInset.of(context)),
                 sliver: SliverList.separated(
                   itemCount: items.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 16),
@@ -243,7 +244,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               SliverFillRemaining(hasScrollBody: false, child: _empty(context))
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(pad, 0, pad, 130),
+                padding: EdgeInsets.fromLTRB(pad, 0, pad, BottomInset.of(context)),
                 sliver: SliverList.list(children: [
                   for (final (label, list) in groups)
                     MobileSection(

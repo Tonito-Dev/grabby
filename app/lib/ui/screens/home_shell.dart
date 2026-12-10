@@ -28,6 +28,11 @@ import 'downloads_screen.dart';
 import 'library_screen.dart';
 import 'settings_screen.dart';
 import '../viewer/open_download.dart';
+import '../../services/music/music_player.dart';
+import '../viewer/now_playing_screen.dart';
+import '../widgets/mini_player.dart';
+import '../widgets/song_download.dart';
+import 'music_screen.dart';
 
 /// Requests from outside the widget tree (tray menu, share sheet, extension).
 class ShellCommands {
@@ -57,6 +62,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   StreamSubscription<List<SharedMediaFile>>? _shareSub;
   StreamSubscription? _finishedSub;
   StreamSubscription? _tapSub;
+  StreamSubscription? _musicSub;
 
   DownloadManager get m => widget.manager;
 
@@ -72,6 +78,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       // The toast that started this download already shows the result.
       if (item.status == DownloadStatus.canceled || TopToast.isShowing(item.id)) return;
       showDownloadToast(context, item, onOpen: () => openDownload(context, m, item), onRetry: () => m.retry(item));
+    });
+    downloadLink = (context, url) => showAddDownload(context, m, url: url, preferAudio: true);
+    songDownloads = m;
+    moreDownloadOptions = (context, url) => showAddDownload(context, m, url: url);
+    // Downloaded songs play from the phone instead of streaming.
+    Music.player?.localFile = songLocalFile;
+    _musicSub = Music.player?.errors.stream.listen((message) {
+      if (mounted) showToast(context, message, icon: IconsaxPlusBroken.music, iconColor: context.neu.warning);
     });
     _tapSub = m.notificationTaps.listen((item) {
       if (mounted) openDownload(context, m, item);
@@ -90,6 +104,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _shareSub?.cancel();
     _finishedSub?.cancel();
     _tapSub?.cancel();
+    _musicSub?.cancel();
     super.dispose();
   }
 
@@ -158,6 +173,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         category: _category,
         onCategory: (c) => setState(() => _category = c),
       ),
+      if (Music.supported) MusicScreen(key: const PageStorageKey('music'), manager: m, compact: !wide),
       LibraryScreen(key: const PageStorageKey('library'), manager: m, compact: !wide),
       SettingsScreen(key: const PageStorageKey('settings'), settings: widget.settings, manager: m, compact: !wide),
     ];
@@ -210,10 +226,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                         _category = c;
                       }),
                     ),
-                    Expanded(child: page),
+                    Expanded(
+                      child: Column(children: [
+                        Expanded(child: page),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 22, 18),
+                          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: const MiniPlayer())),
+                        ),
+                      ]),
+                    ),
                   ])
-                : Stack(children: [
-                    Positioned.fill(child: page),
+                : MusicActive(builder: (context, music) => Stack(children: [
+                    Positioned.fill(child: BottomInset(extra: music ? kMiniPlayerSpace : 0, child: page)),
+                    // Floats just above the tab bar.
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: _tabBarBottom(context) + 66 + 10,
+                      child: const MiniPlayer(),
+                    ),
                     Positioned(
                       left: 0,
                       right: 0,
@@ -228,13 +259,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                         onAdd: () => showAddDownload(context, m),
                       ),
                     ),
-                  ]),
+                  ])),
           ),
         ),
         ),
       ),
     ),
     );
+  }
+
+  double _tabBarBottom(BuildContext context) {
+    final b = MediaQuery.paddingOf(context).bottom;
+    return b > 0 ? b : 16;
   }
 
   Future<void> _pasteAndAdd() async {
@@ -272,8 +308,9 @@ class _MacTitleBarSpace extends StatelessWidget {
   }
 }
 
-const _tabs = [
+final _tabs = [
   (IconsaxPlusBroken.import_2, 'Downloads'),
+  if (Music.supported) (IconsaxPlusBroken.music_play, 'Discover'),
   (IconsaxPlusBroken.folder_2, 'Library'),
   (IconsaxPlusBroken.setting_2, 'Settings'),
 ];

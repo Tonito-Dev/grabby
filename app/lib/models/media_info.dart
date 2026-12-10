@@ -36,6 +36,7 @@ class MediaFormat {
     this.acceptsRanges = false,
     this.recommended = false,
     this.headers = const {},
+    this.audioUrl,
   });
 
   final String id;
@@ -62,4 +63,7 @@ class MediaFormat {
 
   /// Request headers the host needs (cookies, referer), if any.
   final Map<String, String> headers;
+
+  /// Separate audio track merged into the video after download (HD YouTube).
+  final String? audioUrl;
 }

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
@@ -16,6 +15,8 @@ import '../../models/file_kind.dart';
 import '../../services/download_manager.dart';
 import '../../services/system_volume.dart';
 import '../widgets/common.dart';
+import 'player_widgets.dart';
+import '../../services/music/music_player.dart';
 
 /// Full-screen player for downloaded videos and music.
 ///
@@ -36,7 +37,6 @@ class MediaPlayerScreen extends StatefulWidget {
   State<MediaPlayerScreen> createState() => _MediaPlayerScreenState();
 }
 
-const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 const _skip = Duration(seconds: 10);
 
 class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProviderStateMixin {
@@ -111,6 +111,8 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
       setState(() => _error = 'This file was moved or deleted.');
       return;
     }
+    // A video takes over from the music player.
+    if (!_isAudio) await Music.player?.pause();
     final c = VideoPlayerController.file(File(path), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: _isAudio));
     try {
       await c.initialize();
@@ -308,7 +310,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
       subtitle: _item.filename,
       actions: [
         SheetAction(IconsaxPlusBroken.export, 'Open with another app', _openWith),
-        SheetAction(IconsaxPlusBroken.timer_1, 'Playback speed · ${_fmtSpeed(_speed)}×', _pickSpeed),
+        SheetAction(IconsaxPlusBroken.timer_1, 'Playback speed · ${fmtSpeed(_speed)}×', _pickSpeed),
         SheetAction(_loop ? IconsaxPlusBroken.repeate_one : IconsaxPlusBroken.repeat, _loop ? 'Stop repeating' : 'Repeat', _toggleLoop),
       ],
     ).whenComplete(_scheduleHide);
@@ -319,7 +321,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
     final picked = await showModalBottomSheet<double>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => _SpeedSheet(current: _speed),
+      builder: (context) => SpeedSheet(current: _speed),
     );
     if (picked != null) await _setSpeed(picked);
     _scheduleHide();
@@ -515,7 +517,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
     final sign = diff.isNegative ? '−' : '+';
     return IgnorePointer(
       child: Center(
-        child: _Frost(
+        child: Frost(
           radius: 18,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -535,7 +537,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
         child: Align(
           // Right edge, above the transport row so it never covers Next.
           alignment: const Alignment(0.94, -0.42),
-          child: _Frost(
+          child: Frost(
             radius: 22,
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -579,7 +581,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
           alignment: Alignment.centerLeft,
           child: Padding(
             padding: const EdgeInsets.only(left: 20),
-            child: _CircleButton(icon: IconsaxPlusBroken.lock_1, size: 52, onTap: _toggleLock, tooltip: 'Unlock'),
+            child: CircleButton(icon: IconsaxPlusBroken.lock_1, size: 52, onTap: _toggleLock, tooltip: 'Unlock'),
           ),
         ),
       );
@@ -600,7 +602,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
             child: Row(children: [
-              _CircleButton(icon: IconsaxPlusBroken.arrow_left, onTap: () => Navigator.maybePop(context), tooltip: 'Back'),
+              CircleButton(icon: IconsaxPlusBroken.arrow_left, onTap: () => Navigator.maybePop(context), tooltip: 'Back'),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -620,10 +622,10 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
               _SpeedChip(speed: _speed, onTap: _pickSpeed),
               const SizedBox(width: 6),
               if (widget.manager.canShare) ...[
-                _CircleButton(icon: IconsaxPlusBroken.export_3, onTap: _share, tooltip: 'Share'),
+                CircleButton(icon: IconsaxPlusBroken.export_3, onTap: _share, tooltip: 'Share'),
                 const SizedBox(width: 6),
               ],
-              _CircleButton(icon: IconsaxPlusBroken.more, onTap: _more, tooltip: 'More'),
+              CircleButton(icon: IconsaxPlusBroken.more, onTap: _more, tooltip: 'More'),
             ]),
           ),
           const Spacer(),
@@ -636,15 +638,15 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
                 opacity: _scrub == null ? 1 : 0,
                 duration: const Duration(milliseconds: 150),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                _CircleButton(icon: Icons.skip_previous_rounded, size: 46, onTap: hasPrev ? () => _go(_index - 1) : null, tooltip: 'Previous'),
+                CircleButton(icon: Icons.skip_previous_rounded, size: 46, onTap: hasPrev ? () => _go(_index - 1) : null, tooltip: 'Previous'),
                 const SizedBox(width: 18),
-                _CircleButton(icon: IconsaxPlusBroken.backward_10_seconds, size: 50, onTap: () => _seekBy(-_skip), tooltip: 'Back 10 seconds'),
+                CircleButton(icon: IconsaxPlusBroken.backward_10_seconds, size: 50, onTap: () => _seekBy(-_skip), tooltip: 'Back 10 seconds'),
                 const SizedBox(width: 18),
-                _PlayButton(playing: v.isPlaying, buffering: v.isBuffering && !v.isPlaying, onTap: _playPause),
+                PlayButton(playing: v.isPlaying, buffering: v.isBuffering && !v.isPlaying, onTap: _playPause),
                 const SizedBox(width: 18),
-                _CircleButton(icon: IconsaxPlusBroken.forward_10_seconds, size: 50, onTap: () => _seekBy(_skip), tooltip: 'Forward 10 seconds'),
+                CircleButton(icon: IconsaxPlusBroken.forward_10_seconds, size: 50, onTap: () => _seekBy(_skip), tooltip: 'Forward 10 seconds'),
                 const SizedBox(width: 18),
-                _CircleButton(icon: Icons.skip_next_rounded, size: 46, onTap: hasNext ? () => _go(_index + 1) : null, tooltip: 'Next'),
+                CircleButton(icon: Icons.skip_next_rounded, size: 46, onTap: hasNext ? () => _go(_index + 1) : null, tooltip: 'Next'),
                 ]),
               ),
             ),
@@ -660,7 +662,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
                   final dur = v.duration;
                   final buffered = v.buffered.isEmpty ? Duration.zero : v.buffered.last.end;
                   return Column(mainAxisSize: MainAxisSize.min, children: [
-                    _Scrubber(
+                    Scrubber(
                       position: pos,
                       duration: dur,
                       buffered: buffered,
@@ -677,21 +679,21 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
                     ),
                     const SizedBox(height: 4),
                     Row(children: [
-                      Text(formatDuration(pos), style: _timeStyle),
+                      Text(formatDuration(pos), style: kTimeStyle),
                       const Spacer(),
                       GestureDetector(
                         onTap: () => setState(() => _remaining = !_remaining),
-                        child: Text(_remaining ? '−${formatDuration(dur - pos)}' : formatDuration(dur), style: _timeStyle),
+                        child: Text(_remaining ? '−${formatDuration(dur - pos)}' : formatDuration(dur), style: kTimeStyle),
                       ),
                     ]),
                     const SizedBox(height: 6),
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      if (!_isAudio) _ToolButton(icon: _locked ? IconsaxPlusBroken.lock_1 : IconsaxPlusBroken.unlock, label: 'Lock', onTap: _toggleLock),
-                      _ToolButton(icon: _loop ? IconsaxPlusBroken.repeate_one : IconsaxPlusBroken.repeat, label: _loop ? 'Repeat one' : 'Repeat', active: _loop, onTap: _toggleLoop),
-                      _ToolButton(icon: _muted ? IconsaxPlusBroken.volume_slash : IconsaxPlusBroken.volume_high, label: _muted ? 'Muted' : 'Sound', active: _muted, onTap: _toggleMute),
-                      _ToolButton(icon: IconsaxPlusBroken.timer_1, label: '${_fmtSpeed(_speed)}×', active: _speed != 1, onTap: _pickSpeed),
+                      if (!_isAudio) ToolButton(icon: _locked ? IconsaxPlusBroken.lock_1 : IconsaxPlusBroken.unlock, label: 'Lock', onTap: _toggleLock),
+                      ToolButton(icon: _loop ? IconsaxPlusBroken.repeate_one : IconsaxPlusBroken.repeat, label: _loop ? 'Repeat one' : 'Repeat', active: _loop, onTap: _toggleLoop),
+                      ToolButton(icon: _muted ? IconsaxPlusBroken.volume_slash : IconsaxPlusBroken.volume_high, label: _muted ? 'Muted' : 'Sound', active: _muted, onTap: _toggleMute),
+                      ToolButton(icon: IconsaxPlusBroken.timer_1, label: '${fmtSpeed(_speed)}×', active: _speed != 1, onTap: _pickSpeed),
                       if (Platforms.isMobile && !_isAudio)
-                        _ToolButton(icon: _landscape ? IconsaxPlusBroken.rotate_left : IconsaxPlusBroken.rotate_right, label: 'Rotate', onTap: _rotate),
+                        ToolButton(icon: _landscape ? IconsaxPlusBroken.rotate_left : IconsaxPlusBroken.rotate_right, label: 'Rotate', onTap: _rotate),
                     ]),
                   ]);
                 },
@@ -700,150 +702,6 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
         ]),
       ),
     ]);
-  }
-}
-
-const _timeStyle = TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]);
-
-String _fmtSpeed(double s) => s == s.roundToDouble() ? s.toStringAsFixed(0) : s.toString();
-
-// ── Pieces ───────────────────────────────────────────────────────────────
-
-/// Frosted dark glass used for every floating control.
-class _Frost extends StatelessWidget {
-  const _Frost({required this.child, this.radius = 999, this.padding = EdgeInsets.zero});
-  final Widget child;
-  final double radius;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 0.8),
-            ),
-            child: Padding(padding: padding, child: child),
-          ),
-        ),
-      );
-}
-
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({required this.icon, required this.onTap, this.size = 42, this.tooltip});
-  final IconData icon;
-  final VoidCallback? onTap;
-  final double size;
-  final String? tooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    final button = _Pressable(
-      onTap: onTap,
-      child: Opacity(
-        opacity: enabled ? 1 : 0.35,
-        child: _Frost(
-          child: SizedBox.square(dimension: size, child: Icon(icon, color: Colors.white, size: size * 0.46)),
-        ),
-      ),
-    );
-    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
-  }
-}
-
-class _PlayButton extends StatelessWidget {
-  const _PlayButton({required this.playing, required this.buffering, required this.onTap});
-  final bool playing;
-  final bool buffering;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Pressable(
-      onTap: onTap,
-      child: Container(
-        width: 76,
-        height: 76,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white,
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 24, offset: const Offset(0, 8))],
-        ),
-        child: buffering
-            ? const Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.black87))
-            : AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                transitionBuilder: (child, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: child)),
-                child: Icon(
-                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  key: ValueKey(playing),
-                  color: Colors.black,
-                  size: 42,
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-/// Shrinks slightly while pressed.
-class _Pressable extends StatefulWidget {
-  const _Pressable({super.key, required this.child, required this.onTap});
-  final Widget child;
-  final VoidCallback? onTap;
-
-  @override
-  State<_Pressable> createState() => _PressableState();
-}
-
-class _PressableState extends State<_Pressable> {
-  bool _down = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: widget.onTap == null ? null : (_) => setState(() => _down = true),
-      onTapUp: widget.onTap == null ? null : (_) => setState(() => _down = false),
-      onTapCancel: () => setState(() => _down = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _down ? 0.88 : 1,
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOut,
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-class _ToolButton extends StatelessWidget {
-  const _ToolButton({required this.icon, required this.label, required this.onTap, this.active = false});
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    final color = onTap == null ? Colors.white30 : (active ? accent : Colors.white);
-    return _Pressable(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(height: 4),
-          Text(label, style: TextStyle(color: color.withValues(alpha: onTap == null ? 0.3 : 0.85), fontSize: 11, fontWeight: FontWeight.w500)),
-        ]),
-      ),
-    );
   }
 }
 
@@ -858,12 +716,12 @@ class _SpeedChip extends StatelessWidget {
       duration: const Duration(milliseconds: 200),
       child: speed == 1
           ? const SizedBox.shrink()
-          : _Pressable(
+          : Pressable(
               key: ValueKey(speed),
               onTap: onTap,
-              child: _Frost(
+              child: Frost(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                child: Text('${_fmtSpeed(speed)}×', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                child: Text('${fmtSpeed(speed)}×', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
               ),
             ),
     );
@@ -877,9 +735,9 @@ class _Pill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => _Pressable(
+  Widget build(BuildContext context) => Pressable(
         onTap: onTap,
-        child: _Frost(
+        child: Frost(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, color: Colors.white, size: 18),
@@ -905,107 +763,6 @@ class _Scrim extends StatelessWidget {
           ),
         ),
       );
-}
-
-/// Timeline with buffered range, a thumb that grows while dragging and a
-/// time bubble above it.
-class _Scrubber extends StatefulWidget {
-  const _Scrubber({
-    required this.position,
-    required this.duration,
-    required this.buffered,
-    required this.accent,
-    required this.onStart,
-    required this.onChanged,
-    required this.onEnd,
-  });
-
-  final Duration position, duration, buffered;
-  final Color accent;
-  final VoidCallback onStart;
-  final ValueChanged<Duration> onChanged;
-  final VoidCallback onEnd;
-
-  @override
-  State<_Scrubber> createState() => _ScrubberState();
-}
-
-class _ScrubberState extends State<_Scrubber> {
-  bool _active = false;
-
-  double _frac(Duration d) =>
-      widget.duration.inMilliseconds == 0 ? 0 : (d.inMilliseconds / widget.duration.inMilliseconds).clamp(0.0, 1.0);
-
-  void _update(double dx, double width) {
-    final f = (dx / width).clamp(0.0, 1.0);
-    widget.onChanged(Duration(milliseconds: (widget.duration.inMilliseconds * f).round()));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, box) {
-      final w = box.maxWidth;
-      final played = _frac(widget.position);
-      final buffered = _frac(widget.buffered);
-      final track = _active ? 7.0 : 4.0;
-      final thumb = _active ? 20.0 : 13.0;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: (d) {
-          HapticFeedback.selectionClick();
-          setState(() => _active = true);
-          widget.onStart();
-          _update(d.localPosition.dx, w);
-        },
-        onHorizontalDragUpdate: (d) => _update(d.localPosition.dx, w),
-        onHorizontalDragEnd: (_) {
-          setState(() => _active = false);
-          widget.onEnd();
-        },
-        onTapDown: (d) {
-          widget.onStart();
-          _update(d.localPosition.dx, w);
-        },
-        onTapUp: (_) => widget.onEnd(),
-        child: SizedBox(
-          height: 34,
-          child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              height: track,
-              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(track)),
-            ),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              height: track,
-              width: w * buffered,
-              decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(track)),
-            ),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              height: track,
-              width: math.max(track, w * played),
-              decoration: BoxDecoration(color: widget.accent, borderRadius: BorderRadius.circular(track)),
-            ),
-            AnimatedPositioned(
-              duration: _active ? Duration.zero : const Duration(milliseconds: 150),
-              left: (w * played - thumb / 2).clamp(-thumb / 2, w - thumb / 2),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                width: thumb,
-                height: thumb,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white,
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 8)],
-                ),
-              ),
-            ),
-          ]),
-        ),
-      );
-    });
-  }
 }
 
 /// Music view: artwork, title and live level bars.
@@ -1041,7 +798,7 @@ class _AudioArt extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: thumb != null
-                ? Image.network(thumb, fit: BoxFit.cover, errorBuilder: (_, _, _) => _note(size))
+                ? Image.network(thumb, fit: BoxFit.cover, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(), errorBuilder: (_, _, _) => _note(size))
                 : _note(size),
           ),
         ),
@@ -1083,43 +840,4 @@ class _SideClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_SideClipper old) => old.left != left;
-}
-
-class _SpeedSheet extends StatelessWidget {
-  const _SpeedSheet({required this.current});
-  final double current;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: _Frost(
-          radius: 26,
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Playback speed', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 14),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final s in _speeds)
-                _Pressable(
-                  onTap: () => Navigator.pop(context, s),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: s == current ? accent : Colors.white.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(s == 1 ? 'Normal' : '${_fmtSpeed(s)}×',
-                        style: TextStyle(color: Colors.white, fontWeight: s == current ? FontWeight.w700 : FontWeight.w500)),
-                  ),
-                ),
-            ]),
-          ]),
-        ),
-      ),
-    );
-  }
 }

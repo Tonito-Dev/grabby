@@ -7,6 +7,7 @@ import 'services/download_manager.dart';
 import 'services/extension_server.dart';
 import 'services/settings_controller.dart';
 import 'ui/screens/home_shell.dart';
+import 'services/music/music_player.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,7 @@ Future<void> main(List<String> args) async {
   final startHidden = args.contains('--hidden') || args.contains('--background');
   final settings = await SettingsController.load();
   final manager = await DownloadManager.create(settings);
+  await Music.init();
   final commands = ShellCommands();
 
   if (Platforms.isDesktop) {

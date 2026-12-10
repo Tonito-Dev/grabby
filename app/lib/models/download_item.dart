@@ -48,6 +48,7 @@ class DownloadItem extends ChangeNotifier {
     this.completedAt,
     this.taskJson,
     this.chunks = 1,
+    this.audioUrl,
   });
 
   final String id;
@@ -61,6 +62,10 @@ class DownloadItem extends ChangeNotifier {
   final EngineKind engine;
   final DateTime createdAt;
   final Map<String, String> headers;
+
+  /// A separate audio track to merge into [url] once it finishes (YouTube
+  /// keeps HD picture and sound in different files).
+  final String? audioUrl;
 
   String title;
   String filename;
@@ -176,6 +181,7 @@ class DownloadItem extends ChangeNotifier {
           'completedAt': completedAt!.millisecondsSinceEpoch,
         if (taskJson != null) 'taskJson': taskJson,
         'chunks': chunks,
+        if (audioUrl != null) 'audioUrl': audioUrl,
       };
 
   factory DownloadItem.fromJson(Map<String, dynamic> json) {
@@ -205,6 +211,7 @@ class DownloadItem extends ChangeNotifier {
               (json['completedAt'] as num).toInt()),
       taskJson: json['taskJson'] as String?,
       chunks: (json['chunks'] as num?)?.toInt() ?? 1,
+      audioUrl: json['audioUrl'] as String?,
     );
   }
 }

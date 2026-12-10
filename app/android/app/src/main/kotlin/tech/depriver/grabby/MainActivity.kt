@@ -11,12 +11,14 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
-class MainActivity : FlutterActivity() {
+// AudioServiceActivity shares its Flutter engine with the music service,
+// so playback survives the screen being closed.
+class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         createDownloadChannel()
         super.onCreate(savedInstanceState)
@@ -55,6 +57,24 @@ class MainActivity : FlutterActivity() {
                     audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(value * max).toInt(), 0)
                 }
                 result.success(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / max)
+                return@setMethodCallHandler
+            }
+            if (call.method == "shareText") {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))
+                result.success(try { startActivity(Intent.createChooser(send, "Share")); true } catch (e: Exception) { false })
+                return@setMethodCallHandler
+            }
+            // Joins a picture-only and a sound-only file into one (no re-encode).
+            if (call.method == "mergeAv") {
+                val video = call.argument<String>("video")!!
+                val audio = call.argument<String>("audio")!!
+                val out = call.argument<String>("out")!!
+                Thread {
+                    val ok = try { MediaMerge.merge(video, audio, out); true } catch (e: Exception) {
+                        android.util.Log.e("grabby", "mergeAv failed", e); false
+                    }
+                    runOnUiThread { result.success(ok) }
+                }.start()
                 return@setMethodCallHandler
             }
             if (call.method == "notificationSettings") {

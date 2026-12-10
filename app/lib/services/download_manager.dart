@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart';
@@ -186,7 +187,10 @@ class DownloadManager extends ChangeNotifier {
     // Ask again if notifications are on but permission was never given.
     if (Platforms.isMobile && settings.notifications) unawaited(requestNotificationPermission());
     final useYtdlp = format.ytdlpFormat != null;
-    final ranges = format.acceptsRanges && (format.size ?? 0) >= 4 * 1024 * 1024;
+    // YouTube throttles whole-file requests to about playback speed but
+    // serves byte ranges at full speed, so its files always go in parts.
+    final youtube = (format.downloadUrl ?? '').contains('googlevideo.com');
+    final ranges = format.acceptsRanges && (youtube || (format.size ?? 0) >= 4 * 1024 * 1024);
     final item = DownloadItem(
       id: _newId(),
       url: format.downloadUrl ?? info.sourceUrl,
@@ -201,7 +205,8 @@ class DownloadManager extends ChangeNotifier {
       qualityLabel: info.isVideoSite ? (format.detail ?? format.label) : null,
       headers: {...format.headers, ...headers},
       total: format.size ?? 0,
-      chunks: !useYtdlp && ranges ? settings.connections : 1,
+      chunks: !useYtdlp && ranges ? (youtube ? math.max(settings.connections, 4) : settings.connections) : 1,
+      audioUrl: useYtdlp ? null : format.audioUrl,
     );
     _items.insert(0, item);
     _byId[item.id] = item;
@@ -468,7 +473,55 @@ class DownloadManager extends ChangeNotifier {
     if (item.status == DownloadStatus.running) _ensureStatsTimer();
   }
 
+  /// Fetches [item]'s separate audio track and merges it into the finished
+  /// video file in place (no re-encoding; Android's MediaMuxer).
+  Future<void> _mergeAudioTrack(DownloadItem item, Task task) async {
+    final video = await task.filePath();
+    final dir = File(video).parent.path;
+    final audio = File('$dir/${item.id}.audio');
+    final merged = File('$dir/${item.id}.merged.${fileExtension(item.filename)}');
+    item.apply(status: DownloadStatus.running, speed: 0, clearEta: true);
+    final client = HttpClient();
+    try {
+      // In 2 MB ranges: YouTube throttles one long request.
+      final sink = audio.openWrite();
+      try {
+        var from = 0;
+        while (true) {
+          final req = await client.getUrl(Uri.parse(item.audioUrl!))
+            ..headers.set('Range', 'bytes=$from-${from + 2 * 1024 * 1024 - 1}');
+          final res = await req.close();
+          if (res.statusCode >= 400) throw Exception('The sound track was refused (HTTP ${res.statusCode}).');
+          var got = 0;
+          await for (final b in res) {
+            got += b.length;
+            sink.add(b);
+          }
+          final total = int.tryParse(res.headers.value('content-range')?.split('/').last ?? '');
+          from += got;
+          if (got == 0 || res.statusCode == 200 || total == null || from >= total) break;
+        }
+      } finally {
+        await sink.close();
+      }
+      final ok = await _files.invokeMethod<bool>('mergeAv', {
+        'video': video,
+        'audio': audio.path,
+        'out': merged.path,
+      });
+      if (ok != true) throw Exception('Could not add the sound to this video.');
+      await merged.rename(video);
+    } finally {
+      client.close(force: true);
+      for (final f in [audio, merged]) {
+        if (f.existsSync()) f.deleteSync();
+      }
+    }
+  }
+
   Future<String?> _moveToSharedStorage(Task task) async {
+    final item = _byId[task.taskId];
+    if (item?.audioUrl != null) await _mergeAudioTrack(item!, task);
     if (!Platforms.isAndroid) return task.filePath();
     try {
       final folder = settings.organizeFolders

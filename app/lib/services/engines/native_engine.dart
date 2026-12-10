@@ -253,9 +253,19 @@ class NativeEngine implements DownloadEngine {
   }
 
   Future<void> _complete(Task task) async {
-    final String path = Platforms.isDesktop
-        ? await task.filePath()
-        : await onMobileComplete?.call(task) ?? await task.filePath();
+    final String path;
+    try {
+      path = Platforms.isDesktop
+          ? await task.filePath()
+          : await onMobileComplete?.call(task) ?? await task.filePath();
+    } catch (e) {
+      _listener(task.taskId, EngineEvent(
+        status: DownloadStatus.failed,
+        speed: 0,
+        error: e.toString().replaceFirst('Exception: ', ''),
+      ));
+      return;
+    }
     int? size;
     try {
       size = await File(path).length();

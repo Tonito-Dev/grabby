@@ -9,6 +9,7 @@ import '../theme/neu_theme.dart';
 import '../widgets/common.dart';
 import 'image_viewer_screen.dart';
 import 'media_player_screen.dart';
+import '../screens/music_screen.dart';
 
 /// Opens a finished download: videos and music in grabby's player, photos in
 /// the viewer, anything else in the system's default app.
@@ -33,6 +34,8 @@ Future<void> openDownload(BuildContext context, DownloadManager manager, Downloa
   }
 
   final kind = item.kind;
+  if (kind == FileKind.audio && await playDownloadedMusic(context, manager, item)) return;
+  if (!context.mounted) return;
   final navigator = Navigator.of(context, rootNavigator: true);
   if ((kind == FileKind.video || kind == FileKind.audio) && MediaPlayerScreen.supported) {
     final queue = await siblings((i) => i.kind == kind);

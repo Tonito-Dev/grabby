@@ -14,6 +14,7 @@ import '../widgets/common.dart';
 import '../widgets/mobile_list.dart';
 import '../widgets/neu.dart';
 import 'instagram_sign_in.dart';
+import '../widgets/mini_player.dart';
 
 const kAppVersion = '2.0.0';
 
@@ -32,7 +33,7 @@ class SettingsScreen extends StatelessWidget {
       listenable: s,
       builder: (context, _) => ListView(
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: EdgeInsets.fromLTRB(pad, compact ? 16 : 36, pad, compact ? 130 : 40),
+        padding: EdgeInsets.fromLTRB(pad, compact ? 16 : 36, pad, compact ? BottomInset.of(context) : 40),
         children: [
           const LargeTitle(title: 'Settings'),
           const SizedBox(height: 26),
