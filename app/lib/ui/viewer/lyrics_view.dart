@@ -513,8 +513,11 @@ class _SweepText extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final dir = Directionality.of(context);
       final scale = MediaQuery.textScalerOf(context);
+      // Same font as the other lines (a bare TextPainter would use the
+      // platform's default font).
+      final base = DefaultTextStyle.of(context).style;
       TextPainter painter(TextStyle style) =>
-          TextPainter(text: TextSpan(text: text, style: style), textDirection: dir, textScaler: scale)..layout(maxWidth: box.maxWidth);
+          TextPainter(text: TextSpan(text: text, style: base.merge(style)), textDirection: dir, textScaler: scale)..layout(maxWidth: box.maxWidth);
       final bright = painter(_bright);
       final dim = painter(_dim);
       return CustomPaint(

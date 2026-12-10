@@ -86,6 +86,10 @@ class LyricsService {
 
   static String _key(Track t) => aliasFor?.call(t) ?? t.id;
 
+  /// Sets a track's lyrics without looking them up. For tests and the
+  /// README's rendered screens.
+  static void debugSeed(Track track, Lyrics? lyrics) => _cache[_key(track)] = lyrics;
+
   /// Lyrics for [track], or null when none are found. Saved lyrics (of
   /// downloaded songs) work offline.
   static Future<Lyrics?> forTrack(Track track) {

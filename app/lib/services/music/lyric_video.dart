@@ -16,7 +16,10 @@ class LyricVideoService {
 
   static const _channel = MethodChannel('grabby/lyricvideo');
 
-  static bool get supported => !kIsWeb && Platform.isAndroid;
+  static bool get supported => debugSupported ?? (!kIsWeb && Platform.isAndroid);
+
+  /// Shows the video option off Android, for the README's rendered screens.
+  static bool? debugSupported;
 
   /// Statuses take clips of up to 30 seconds without cutting them.
   static const maxLength = Duration(seconds: 30);

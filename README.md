@@ -7,6 +7,12 @@ grabby is a download manager and music player. It comes in two parts:
 - **The desktop app** (Go and Wails, in the repository root), with a browser extension that sends browser downloads to it.
 
 <p align="center">
+  <img src="docs/screenshots/lyrics-sync.gif" width="240" alt="Synced lyrics filling in as the song plays and gliding to the next line" />
+  <img src="docs/screenshots/lyric-share.gif" width="240" alt="Selecting lyric lines and sharing them as a card, switching looks and shapes" />
+</p>
+<p align="center"><sub>Lyrics that follow the song, and lines shared as a card. The song in these clips is made up for the demo.</sub></p>
+
+<p align="center">
   <img src="docs/screenshots/downloads-dark.png" width="200" alt="Downloads with live speed and progress" />
   <img src="docs/screenshots/add.png" width="200" alt="New download sheet" />
   <img src="docs/screenshots/library.png" width="200" alt="Library sorted into folders" />
@@ -92,6 +98,7 @@ Tests:
 cd app
 flutter test                                 # widget tests
 flutter test tool/music_extras_live_test.dart  # live lyrics, search and playlist checks (needs internet)
+flutter test tool/readme_animations_test.dart  # re-renders the GIFs in this README
 ```
 
 ### A note on YouTube
