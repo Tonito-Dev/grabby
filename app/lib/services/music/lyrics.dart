@@ -79,7 +79,9 @@ class LyricsService {
   /// the YouTube song it came from, so both share one copy. Set by the app.
   static String? Function(Track track)? aliasFor;
 
-  /// Whether a track is downloaded; its lyrics are then kept on the phone.
+  /// Whether a track is downloaded; its lyrics are then kept for good.
+  /// Lyrics of songs that were only played are kept too, but the oldest go
+  /// once there are many.
   static bool Function(Track track)? isDownloaded;
 
   static String _key(Track t) => aliasFor?.call(t) ?? t.id;
@@ -100,10 +102,18 @@ class LyricsService {
   static Future<void> keep(Track track) async {
     final key = _key(track);
     final saved = await _read(key);
-    if (saved != null && (saved.hasSynced || saved.instrumental)) return;
+    if (saved != null && (saved.hasSynced || saved.instrumental)) {
+      // Played before: move it to the kept lyrics so it is never cleared.
+      await _write(key, saved, kept: true);
+      return;
+    }
     final l = await forTrack(track);
-    if (l != null) await _write(key, l);
+    if (l != null) await _write(key, l, kept: true);
   }
+
+  /// Starts fetching (and saving) the lyrics of a song as it starts
+  /// playing, so they are ready the moment the lyrics are opened.
+  static void prefetch(Track track) => unawaited(forTrack(track));
 
   static Future<Lyrics?> _resolve(Track track, String key) async {
     final saved = await _read(key);
@@ -113,38 +123,63 @@ class LyricsService {
     final online = await _lookup(track);
     if (online == null) return saved;
     if (saved != null && !online.hasSynced && !online.instrumental) return saved;
-    if (saved != null || (isDownloaded?.call(track) ?? false)) unawaited(_write(key, online));
+    unawaited(_write(key, online, kept: isDownloaded?.call(track) ?? false));
     return online;
   }
 
   // ── Saved lyrics ──────────────────────────────────────────────────────
 
-  static Future<File?> _file(String key) async {
+  /// Lyrics of played songs kept at most; the oldest are cleared first.
+  static const _playedLimit = 400;
+
+  static Future<Directory?> _dir(bool kept) async {
     try {
-      final dir = Directory('${(await getApplicationSupportDirectory()).path}/lyrics');
-      return File('${dir.path}/${key.replaceAll(RegExp(r'[^\w\-]'), '_')}.json');
+      return Directory('${(await getApplicationSupportDirectory()).path}/lyrics/${kept ? 'kept' : 'played'}');
     } catch (_) {
       return null; // No storage (tests, unsupported platform).
     }
   }
 
+  static String _name(String key) => '${key.replaceAll(RegExp(r'[^\w\-]'), '_')}.json';
+
   static Future<Lyrics?> _read(String key) async {
-    try {
-      final f = await _file(key);
-      if (f == null || !f.existsSync()) return null;
-      return Lyrics.fromJson(jsonDecode(await f.readAsString()));
-    } catch (_) {
-      return null;
+    for (final kept in [true, false]) {
+      try {
+        final dir = await _dir(kept);
+        final f = dir == null ? null : File('${dir.path}/${_name(key)}');
+        if (f == null || !f.existsSync()) continue;
+        return Lyrics.fromJson(jsonDecode(await f.readAsString()));
+      } catch (_) {}
     }
+    return null;
   }
 
-  static Future<void> _write(String key, Lyrics l) async {
+  static Future<void> _write(String key, Lyrics l, {required bool kept}) async {
     try {
-      final f = await _file(key);
-      if (f == null) return;
-      await f.parent.create(recursive: true);
-      await f.writeAsString(jsonEncode(l.toJson()), flush: true);
+      final dir = await _dir(kept);
+      if (dir == null) return;
+      await dir.create(recursive: true);
+      await File('${dir.path}/${_name(key)}').writeAsString(jsonEncode(l.toJson()), flush: true);
+      if (kept) {
+        // One copy is enough.
+        final played = await _dir(false);
+        final old = played == null ? null : File('${played.path}/${_name(key)}');
+        if (old != null && old.existsSync()) await old.delete();
+      } else {
+        await _trim(dir);
+      }
     } catch (_) {}
+  }
+
+  static Future<void> _trim(Directory dir) async {
+    final files = dir.listSync().whereType<File>().toList();
+    if (files.length <= _playedLimit) return;
+    files.sort((a, b) => a.statSync().modified.compareTo(b.statSync().modified));
+    for (final f in files.take(files.length - _playedLimit)) {
+      try {
+        f.deleteSync();
+      } catch (_) {}
+    }
   }
 
   // ── Looking up ────────────────────────────────────────────────────────

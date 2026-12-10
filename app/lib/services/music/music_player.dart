@@ -9,6 +9,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../youtube_clients.dart';
+import 'lyrics.dart';
 import 'track.dart';
 import 'youtube_music.dart';
 
@@ -224,6 +225,8 @@ class MusicHandler extends BaseAudioHandler with SeekHandler {
     _index = i;
     final track = _tracks[i];
     mediaItem.add(track.toMediaItem());
+    // Lyrics are fetched (and saved) as the song starts, not when opened.
+    LyricsService.prefetch(track);
     playbackState.add(playbackState.value.copyWith(
       processingState: AudioProcessingState.loading,
       playing: play,
@@ -280,6 +283,7 @@ class MusicHandler extends BaseAudioHandler with SeekHandler {
     if (next == null) return;
     final t = _tracks[next];
     if (t.isYouTube && localFile?.call(t) == null) unawaited(_streamUrl(t.ref).then((_) {}, onError: (_) {}));
+    LyricsService.prefetch(t);
   }
 
   // ── Transport ─────────────────────────────────────────────────────────
