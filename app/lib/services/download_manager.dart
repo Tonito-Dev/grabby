@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../core/format.dart';
 import '../core/platform.dart';
@@ -333,13 +334,36 @@ class DownloadManager extends ChangeNotifier {
   Future<bool> fileExists(DownloadItem item) async =>
       item.filePath != null && await File(item.filePath!).exists();
 
+  static const _files = MethodChannel('grabby/files');
+
+  /// Opens the file in another app (Android shows an "Open with" chooser).
   Future<void> openFile(DownloadItem item) async {
     final path = item.filePath;
     if (path == null) return;
+    if (Platforms.isAndroid && await _android('open', path)) return;
     if (Platforms.isMobile) {
       await FileDownloader().openFile(filePath: path);
     } else {
       await _desktopOpen(path);
+    }
+  }
+
+  /// Whether [share] works on this platform.
+  bool get canShare => Platforms.isAndroid;
+
+  /// Shares the file itself (not the link) through the system share sheet.
+  Future<bool> share(DownloadItem item) async {
+    final path = item.filePath;
+    return path != null && Platforms.isAndroid && await _android('share', path);
+  }
+
+  Future<bool> _android(String method, String path) async {
+    try {
+      return await _files.invokeMethod<bool>(method, {'path': path, 'mime': mimeForFilename(path)}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
     }
   }
 

@@ -17,6 +17,7 @@ import '../widgets/grab_button.dart';
 import '../widgets/top_toast.dart';
 import '../widgets/neu.dart';
 import 'instagram_sign_in.dart';
+import '../viewer/open_download.dart';
 
 /// Opens the "New download" flow: a sheet on phones, a dialog on wide screens.
 Future<void> showAddDownload(BuildContext context, DownloadManager manager, {String? url}) {
@@ -176,7 +177,7 @@ class _AddDownloadViewState extends State<AddDownloadView> {
         showDownloadToast(
           parent,
           item,
-          onOpen: () => widget.manager.openFile(item),
+          onOpen: () => openDownload(parent, widget.manager, item),
           onRetry: () => widget.manager.retry(item),
         );
       }

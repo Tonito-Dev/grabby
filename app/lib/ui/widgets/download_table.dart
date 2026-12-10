@@ -6,10 +6,10 @@ import '../../core/format.dart';
 import '../../models/download_item.dart';
 import '../../services/download_manager.dart';
 import '../theme/neu_theme.dart';
-import 'common.dart';
 import 'download_tile.dart' show showItemActions;
 import 'file_icons.dart';
 import 'neu.dart';
+import '../viewer/open_download.dart';
 
 /// Desktop list in the spirit of Internet Download Manager: one row per
 /// download with File name, Size, Status, Time left, Transfer rate and
@@ -226,11 +226,6 @@ class _RowState extends State<_Row> {
   }
 
   Future<void> _open() async {
-    if (item.status != DownloadStatus.completed) return;
-    if (!await widget.manager.fileExists(item)) {
-      if (mounted) showToast(context, 'The file was moved or deleted.', icon: IconsaxPlusBroken.warning_2, iconColor: context.neu.warning);
-      return;
-    }
-    await widget.manager.openFile(item);
+    await openDownload(context, widget.manager, item);
   }
 }

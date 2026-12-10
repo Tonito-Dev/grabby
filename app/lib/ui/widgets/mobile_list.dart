@@ -11,6 +11,7 @@ import 'common.dart';
 import 'download_tile.dart' show showItemActions;
 import 'file_icons.dart';
 import 'glass.dart';
+import '../viewer/open_download.dart';
 
 /// Phone building blocks in the style of iOS grouped lists: one softly
 /// raised card per group, rows divided by hairlines, nothing heavier.
@@ -197,11 +198,7 @@ class _DownloadRowBody extends StatelessWidget {
   }
 
   Future<void> _open(BuildContext context) async {
-    if (!await manager.fileExists(item)) {
-      if (context.mounted) showToast(context, 'The file was moved or deleted.', icon: IconsaxPlusBroken.warning_2, iconColor: context.neu.warning);
-      return;
-    }
-    await manager.openFile(item);
+    await openDownload(context, manager, item);
   }
 }
 

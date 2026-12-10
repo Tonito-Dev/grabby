@@ -27,6 +27,7 @@ import 'add_download_sheet.dart';
 import 'downloads_screen.dart';
 import 'library_screen.dart';
 import 'settings_screen.dart';
+import '../viewer/open_download.dart';
 
 /// Requests from outside the widget tree (tray menu, share sheet, extension).
 class ShellCommands {
@@ -69,7 +70,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
       // The toast that started this download already shows the result.
       if (item.status == DownloadStatus.canceled || TopToast.isShowing(item.id)) return;
-      showDownloadToast(context, item, onOpen: () => m.openFile(item), onRetry: () => m.retry(item));
+      showDownloadToast(context, item, onOpen: () => openDownload(context, m, item), onRetry: () => m.retry(item));
     });
     if (Platforms.isMobile) _listenForShares();
     WidgetsBinding.instance.addPostFrameCallback((_) {

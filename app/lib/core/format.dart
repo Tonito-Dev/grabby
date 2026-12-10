@@ -96,3 +96,22 @@ String fileExtension(String filename) {
   if (dot <= 0 || dot == filename.length - 1) return '';
   return filename.substring(dot + 1).toLowerCase();
 }
+
+/// MIME type for a filename, for handing files to other apps.
+String mimeForFilename(String filename) {
+  const types = {
+    'mp4': 'video/mp4', 'm4v': 'video/mp4', 'mkv': 'video/x-matroska', 'webm': 'video/webm',
+    'mov': 'video/quicktime', '3gp': 'video/3gpp', 'avi': 'video/x-msvideo',
+    'mp3': 'audio/mpeg', 'm4a': 'audio/mp4', 'aac': 'audio/aac', 'flac': 'audio/flac',
+    'wav': 'audio/wav', 'ogg': 'audio/ogg', 'opus': 'audio/opus',
+    'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'gif': 'image/gif',
+    'webp': 'image/webp', 'heic': 'image/heic', 'bmp': 'image/bmp',
+    'pdf': 'application/pdf', 'txt': 'text/plain', 'zip': 'application/zip',
+    'apk': 'application/vnd.android.package-archive',
+    'doc': 'application/msword',
+    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  };
+  return types[fileExtension(filename)] ?? '*/*';
+}

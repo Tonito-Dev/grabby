@@ -9,6 +9,7 @@ import '../../services/download_manager.dart';
 import '../theme/neu_theme.dart';
 import 'common.dart';
 import 'neu.dart';
+import '../viewer/open_download.dart';
 
 /// A download card. It listens to its own [DownloadItem] only, so progress
 /// ticks repaint this card and nothing else.
@@ -166,11 +167,7 @@ class _TileBody extends StatelessWidget {
   }
 
   Future<void> _open(BuildContext context) async {
-    if (!await manager.fileExists(item)) {
-      if (context.mounted) showToast(context, 'The file was moved or deleted.', icon: IconsaxPlusBroken.warning_2, iconColor: context.neu.warning);
-      return;
-    }
-    await manager.openFile(item);
+    await openDownload(context, manager, item);
   }
 }
 
@@ -225,7 +222,11 @@ void showItemActions(BuildContext context, DownloadItem item, DownloadManager ma
     leading: FileThumb(kind: item.kind, filename: item.filename, thumbnail: item.thumbnail, size: 46),
     actions: [
       if (s == DownloadStatus.completed) ...[
-        SheetAction(IconsaxPlusBroken.export_3, 'Open', () => manager.openFile(item)),
+        SheetAction(IconsaxPlusBroken.export_3, 'Open', () => openDownload(context, manager, item)),
+        if (Platforms.isMobile)
+          SheetAction(IconsaxPlusBroken.export, 'Open with…', () => manager.openFile(item)),
+        if (manager.canShare)
+          SheetAction(IconsaxPlusBroken.share, 'Share file', () => manager.share(item)),
         if (Platforms.isDesktop)
           SheetAction(IconsaxPlusBroken.folder_open, 'Show in folder', () => manager.showInFolder(item)),
       ],
