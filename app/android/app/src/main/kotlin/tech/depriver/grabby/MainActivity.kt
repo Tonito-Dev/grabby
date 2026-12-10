@@ -1,50 +1,92 @@
 package tech.depriver.grabby
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.Intent
 import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        createDownloadChannel()
+        super.onCreate(savedInstanceState)
+    }
+
+    // The download engine posts on this channel and keeps an existing
+    // channel's importance, so create it first at normal importance:
+    // finished downloads then alert (the engine stays silent while grabby
+    // is on screen, and progress alerts only once).
+    private fun createDownloadChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(DOWNLOAD_CHANNEL) != null) return
+        val channel = NotificationChannel(DOWNLOAD_CHANNEL, "Downloads", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Download progress and finished downloads"
+            setShowBadge(true)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    companion object {
+        private const val DOWNLOAD_CHANNEL = "background_downloader"
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // Opens or shares a downloaded file through its media library entry,
-        // so the receiving app is allowed to read it.
+        // Opens or shares a downloaded file so the receiving app may read it:
+        // through its media library entry, or our file provider as a fallback.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "grabby/files").setMethodCallHandler { call, result ->
-            val path = call.argument<String>("path")
-            val mime = call.argument<String>("mime") ?: "*/*"
-            if ((call.method != "open" && call.method != "share") || path == null) {
-                result.notImplemented()
+            if (call.method == "notificationSettings") {
+                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                result.success(try { startActivity(intent); true } catch (e: Exception) { false })
                 return@setMethodCallHandler
             }
-            MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf(mime)) { _, uri ->
+            val path = call.argument<String>("path")
+            val mime = call.argument<String>("mime") ?: "*/*"
+            if ((call.method != "open" && call.method != "share") || path == null || !File(path).exists()) {
+                if (call.method == "open" || call.method == "share") result.success(false) else result.notImplemented()
+                return@setMethodCallHandler
+            }
+            MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf(mime)) { _, scanned ->
                 runOnUiThread {
-                    if (uri == null) {
-                        result.success(false)
-                        return@runOnUiThread
-                    }
-                    val intent = if (call.method == "open") {
-                        Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-                    } else {
-                        Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
-                    }
-                    // Show the real filename in the share preview, not the media id.
-                    val name = File(path).name
-                    intent.putExtra(Intent.EXTRA_TITLE, name)
-                    intent.clipData = ClipData.newUri(contentResolver, name, uri)
-                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    try {
-                        val title = if (call.method == "open") "Open with" else "Share"
-                        startActivity(Intent.createChooser(intent, title))
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.success(false)
-                    }
+                    val uri = scanned ?: providerUri(path)
+                    result.success(uri != null && launch(call.method, uri, path, mime))
                 }
             }
+        }
+    }
+
+    private fun providerUri(path: String): Uri? = try {
+        FileProvider.getUriForFile(this, "$packageName.com.bbflight.background_downloader.fileprovider", File(path))
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun launch(method: String, uri: Uri, path: String, mime: String): Boolean {
+        val name = File(path).name
+        val intent = if (method == "open") {
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+        } else {
+            Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+        }
+        // Show the real filename in the share preview, not the media id.
+        intent.putExtra(Intent.EXTRA_TITLE, name)
+        intent.clipData = ClipData.newUri(contentResolver, name, uri)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            startActivity(Intent.createChooser(intent, if (method == "open") "Open with" else "Share"))
+            true
+        } catch (e: Exception) {
+            false
         }
     }
 }

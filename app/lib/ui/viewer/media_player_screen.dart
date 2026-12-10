@@ -13,6 +13,7 @@ import '../../core/platform.dart';
 import '../../models/download_item.dart';
 import '../../models/file_kind.dart';
 import '../../services/download_manager.dart';
+import '../widgets/common.dart';
 
 /// Full-screen player for downloaded videos and music.
 ///
@@ -259,6 +260,28 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
   Future<void> _openWith() async {
     await _c?.pause();
     await widget.manager.openFile(_item);
+  }
+
+  Future<void> _share() async {
+    _hide?.cancel();
+    if (!await widget.manager.share(_item) && mounted) {
+      showToast(context, 'Could not share this file.', icon: IconsaxPlusBroken.warning_2, iconColor: Colors.orange);
+    }
+    _scheduleHide();
+  }
+
+  void _more() {
+    _hide?.cancel();
+    showActionSheet(
+      context,
+      title: _item.title,
+      subtitle: _item.filename,
+      actions: [
+        SheetAction(IconsaxPlusBroken.export, 'Open with another app', _openWith),
+        SheetAction(IconsaxPlusBroken.timer_1, 'Playback speed · ${_fmtSpeed(_speed)}×', _pickSpeed),
+        SheetAction(_loop ? IconsaxPlusBroken.repeate_one : IconsaxPlusBroken.repeat, _loop ? 'Stop repeating' : 'Repeat', _toggleLoop),
+      ],
+    ).whenComplete(_scheduleHide);
   }
 
   Future<void> _pickSpeed() async {
@@ -556,10 +579,10 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> with TickerProvid
               _SpeedChip(speed: _speed, onTap: _pickSpeed),
               const SizedBox(width: 6),
               if (widget.manager.canShare) ...[
-                _CircleButton(icon: IconsaxPlusBroken.share, onTap: () => widget.manager.share(_item), tooltip: 'Share'),
+                _CircleButton(icon: IconsaxPlusBroken.export_3, onTap: _share, tooltip: 'Share'),
                 const SizedBox(width: 6),
               ],
-              _CircleButton(icon: IconsaxPlusBroken.export_3, onTap: _openWith, tooltip: 'Open with'),
+              _CircleButton(icon: IconsaxPlusBroken.more, onTap: _more, tooltip: 'More'),
             ]),
           ),
           const Spacer(),

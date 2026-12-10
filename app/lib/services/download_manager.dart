@@ -53,11 +53,22 @@ class TransferStats {
 /// download repaints one row instead of the whole screen.
 class DownloadManager extends ChangeNotifier {
   DownloadManager._(this.settings, this._store) {
-    _native = NativeEngine(_onEngineEvent)..onMobileComplete = _moveToSharedStorage;
+    _native = NativeEngine(_onEngineEvent)
+      ..onMobileComplete = _moveToSharedStorage
+      ..onNotificationTap = (id) {
+        final item = _byId[id];
+        if (item != null) _taps.add(item);
+      };
     _ytdlp = YtdlpEngine(_onEngineEvent);
   }
 
   final SettingsController settings;
+
+  // Single-subscription, so a tap that launched the app waits for the UI.
+  final _taps = StreamController<DownloadItem>();
+
+  /// Finished downloads whose notification the user tapped.
+  Stream<DownloadItem> get notificationTaps => _taps.stream;
   final DownloadStore _store;
   final MediaResolver resolver = MediaResolver();
   late final NativeEngine _native;
@@ -172,6 +183,8 @@ class DownloadManager extends ChangeNotifier {
     MediaFormat format, {
     Map<String, String> headers = const {},
   }) async {
+    // Ask again if notifications are on but permission was never given.
+    if (Platforms.isMobile && settings.notifications) unawaited(requestNotificationPermission());
     final useYtdlp = format.ytdlpFormat != null;
     final ranges = format.acceptsRanges && (format.size ?? 0) >= 4 * 1024 * 1024;
     final item = DownloadItem(
@@ -345,6 +358,16 @@ class DownloadManager extends ChangeNotifier {
       await FileDownloader().openFile(filePath: path);
     } else {
       await _desktopOpen(path);
+    }
+  }
+
+  /// Opens Android's notification settings for grabby (sound, pop-up).
+  Future<bool> openNotificationSettings() async {
+    if (!Platforms.isAndroid) return false;
+    try {
+      return await _files.invokeMethod<bool>('notificationSettings') ?? false;
+    } on PlatformException {
+      return false;
     }
   }
 

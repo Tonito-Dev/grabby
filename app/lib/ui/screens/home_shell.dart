@@ -56,6 +56,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   StreamSubscription<String?>? _addSub;
   StreamSubscription<List<SharedMediaFile>>? _shareSub;
   StreamSubscription? _finishedSub;
+  StreamSubscription? _tapSub;
 
   DownloadManager get m => widget.manager;
 
@@ -72,6 +73,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (item.status == DownloadStatus.canceled || TopToast.isShowing(item.id)) return;
       showDownloadToast(context, item, onOpen: () => openDownload(context, m, item), onRetry: () => m.retry(item));
     });
+    _tapSub = m.notificationTaps.listen((item) {
+      if (mounted) openDownload(context, m, item);
+    });
     if (Platforms.isMobile) _listenForShares();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _firstRun();
@@ -85,6 +89,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _addSub?.cancel();
     _shareSub?.cancel();
     _finishedSub?.cancel();
+    _tapSub?.cancel();
     super.dispose();
   }
 

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart';
 import '../../models/download_item.dart';
 import '../../services/download_manager.dart';
+import '../widgets/common.dart';
 
 /// Full-screen photo viewer: pinch or double-tap to zoom, swipe sideways
 /// between photos, swipe down to close.
@@ -54,6 +55,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     jump
         ? _strip.jumpTo(target)
         : _strip.animateTo(target, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+  }
+
+  Future<void> _share() async {
+    if (!await widget.manager.share(_item) && mounted) {
+      showToast(context, 'Could not share this file.', icon: IconsaxPlusBroken.warning_2, iconColor: Colors.orange);
+    }
   }
 
   void _onPage(int i) {
@@ -152,10 +159,19 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   ]),
                 ),
                 if (widget.manager.canShare) ...[
-                  _GlassIcon(icon: IconsaxPlusBroken.share, tooltip: 'Share', onTap: () => widget.manager.share(_item)),
+                  _GlassIcon(icon: IconsaxPlusBroken.export_3, tooltip: 'Share', onTap: _share),
                   const SizedBox(width: 8),
                 ],
-                _GlassIcon(icon: IconsaxPlusBroken.export_3, tooltip: 'Open with', onTap: () => widget.manager.openFile(_item)),
+                _GlassIcon(
+                  icon: IconsaxPlusBroken.more,
+                  tooltip: 'More',
+                  onTap: () => showActionSheet(
+                    context,
+                    title: _item.title,
+                    subtitle: _item.filename,
+                    actions: [SheetAction(IconsaxPlusBroken.export, 'Open with another app', () => widget.manager.openFile(_item))],
+                  ),
+                ),
               ]),
             ),
             const Spacer(),

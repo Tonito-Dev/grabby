@@ -167,6 +167,15 @@ class SettingsScreen extends StatelessWidget {
                       trailing: NeuSwitch(value: s.extensionServer, onChanged: (v) => s.extensionServer = v),
                     ),
                   ],
+                  if (Platforms.isAndroid)
+                    _Row(
+                      icon: IconsaxPlusBroken.notification_bing,
+                      color: const Color(0xFF4D9DFF),
+                      title: 'Sound & pop-ups',
+                      subtitle: 'Choose how finished downloads alert you',
+                      trailing: const _Chevron(),
+                      onTap: manager.openNotificationSettings,
+                    ),
                   if (Platforms.isMobile)
                     const _Row(
                       icon: IconsaxPlusBroken.shield_tick,

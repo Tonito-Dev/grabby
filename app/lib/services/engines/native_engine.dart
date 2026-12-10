@@ -38,6 +38,9 @@ class NativeEngine implements DownloadEngine {
   /// shared storage. Returns the final path.
   Future<String?> Function(Task task)? onMobileComplete;
 
+  /// Called with the item id when the user taps a "Downloaded" notification.
+  void Function(String id)? onNotificationTap;
+
   Future<void> init({required bool notifications}) async {
     // Listen before start() so updates from while the app was closed arrive.
     _fd.updates.listen(_onUpdate);
@@ -48,6 +51,13 @@ class NativeEngine implements DownloadEngine {
       (Config.runInForeground, Config.always),
     ]);
     configureNotifications(notifications);
+    // Only the tap callback: status and progress keep arriving on [updates].
+    _fd.registerCallbacks(
+      group: group,
+      taskNotificationTapCallback: (task, type) {
+        if (type == NotificationType.complete) onNotificationTap?.call(task.taskId);
+      },
+    );
     await _fd.start(autoCleanDatabase: true);
   }
 
@@ -71,7 +81,6 @@ class NativeEngine implements DownloadEngine {
       error: const TaskNotification('{displayName}', 'Download failed · Open grabby to retry'),
       paused: const TaskNotification('{displayName}', 'Paused at {progress}'),
       progressBar: true,
-      tapOpensFile: true,
     );
   }
 
