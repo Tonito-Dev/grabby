@@ -55,6 +55,8 @@ grabby is a download manager and music player. It comes in two parts:
   - Status (9:16) or square shape.
   - The song's blurred cover or one of five colour gradients.
   - The lines around your quote can be shown faded, so it keeps its place in the song.
+- **Lyric videos (Android):** share selected lines as a video of up to 30 seconds. The lyrics scroll and fill in as they are sung, over the card's background, with that part of the song as the sound.
+- **Saved for offline:** lyrics are saved when a song plays and when it is downloaded. Downloaded songs keep their lyrics for good; lyrics of songs you only played are kept for the 400 most recent.
 
 ### Viewing and playback
 
