@@ -1,0 +1,14 @@
+# Dependencies: install with `npm install` in frontend/
+node_modules/
+
+# Compiled programs (rebuild with `wails build`)
+/grabby
+/grabby.exe
+build/bin/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
