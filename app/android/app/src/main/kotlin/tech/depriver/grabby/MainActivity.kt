@@ -45,6 +45,44 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Lyric videos: made on a background thread, progress sent back.
+        val video = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "grabby/lyricvideo")
+        video.setMethodCallHandler { call, result ->
+            if (call.method != "make") return@setMethodCallHandler result.notImplemented()
+            val raw = call.argument<List<Map<String, Any>>>("lines")!!
+            val lines = raw.map { LyricVideo.Line((it["at"] as Number).toLong(), it["text"] as String) }
+            val area = call.argument<List<Double>>("area")!!
+            Thread {
+                var last = -1
+                val error = try {
+                    LyricVideo.make(
+                        assets = assets,
+                        backgroundPath = call.argument<String>("background")!!,
+                        audioPath = call.argument<String>("audio"),
+                        outPath = call.argument<String>("out")!!,
+                        width = call.argument<Int>("width")!!,
+                        height = call.argument<Int>("height")!!,
+                        lines = lines,
+                        focusFirst = call.argument<Int>("focusFirst")!!,
+                        focusLast = call.argument<Int>("focusLast")!!,
+                        startMs = (call.argument<Number>("start")!!).toLong(),
+                        endMs = (call.argument<Number>("end")!!).toLong(),
+                        area = android.graphics.RectF(area[0].toFloat(), area[1].toFloat(), area[2].toFloat(), area[3].toFloat()),
+                    ) { p ->
+                        val pct = (p * 100).toInt()
+                        if (pct != last) {
+                            last = pct
+                            runOnUiThread { video.invokeMethod("progress", p.toDouble()) }
+                        }
+                    }
+                    null
+                } catch (e: Throwable) {
+                    android.util.Log.e("grabby", "lyric video failed", e)
+                    e.message ?: e.javaClass.simpleName
+                }
+                runOnUiThread { if (error == null) result.success(true) else result.error("failed", error, null) }
+            }.start()
+        }
         // Opens or shares a downloaded file so the receiving app may read it:
         // through its media library entry, or our file provider as a fallback.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "grabby/files").setMethodCallHandler { call, result ->

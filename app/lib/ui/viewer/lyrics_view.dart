@@ -220,7 +220,7 @@ class _LyricsScreenState extends State<LyricsScreen> with SingleTickerProviderSt
     if (lines.isEmpty) return;
     setState(_selected.clear);
     final n = _nearby(picked.first, picked.last);
-    showLyricCard(context, t, lines, before: n.$1, after: n.$2);
+    showLyricCard(context, t, lines, before: n.$1, after: n.$2, clip: LyricClip(_lyrics!.synced, picked.first, picked.last));
   }
 
   /// Up to two sung lines just before [first] and just after [last].
@@ -309,11 +309,11 @@ class _LyricsScreenState extends State<LyricsScreen> with SingleTickerProviderSt
           setState(() => _selected.add(math.max(_line, 0)));
         }),
       if (_lyrics!.hasSynced && _line >= 0 && _track != null)
-        SheetAction(IconsaxPlusBroken.gallery_export, 'Share this line as an image', () {
+        SheetAction(IconsaxPlusBroken.gallery_export, 'Share this line (image or video)', () {
           final text = _lyrics!.synced[_line].text;
           if (text.trim().isEmpty) return;
           final n = _nearby(_line, _line);
-          showLyricCard(context, _track!, [text], before: n.$1, after: n.$2);
+          showLyricCard(context, _track!, [text], before: n.$1, after: n.$2, clip: LyricClip(_lyrics!.synced, _line, _line));
         }),
       SheetAction(IconsaxPlusBroken.copy, 'Copy all lyrics', () => _copy(_allText(), 'Lyrics copied')),
       SheetAction(IconsaxPlusBroken.export_3, 'Share lyrics', () => _share(_allText())),

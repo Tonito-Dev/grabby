@@ -7,12 +7,23 @@ import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../services/music/lyric_video.dart';
+import '../../services/music/lyrics.dart';
 import '../../services/music/track.dart';
 import '../widgets/common.dart';
 import '../widgets/mini_player.dart' show TrackArt;
+import '../widgets/song_download.dart' show songLocalFile;
 import 'player_widgets.dart';
 
 const _files = MethodChannel('grabby/files');
+
+/// The timed lines behind a quote, so it can also be shared as a video with
+/// the song's sound.
+class LyricClip {
+  const LyricClip(this.all, this.first, this.last);
+  final List<LyricLine> all;
+  final int first, last;
+}
 
 /// Opens a preview of [lines] as a shareable lyric card (an image sized for
 /// a WhatsApp status or a chat), with a few looks to choose from.
@@ -20,11 +31,11 @@ const _files = MethodChannel('grabby/files');
 /// [before] and [after] are the lines around the selection; the card can show
 /// them faded so the quote keeps its place in the song.
 Future<void> showLyricCard(BuildContext context, Track track, List<String> lines,
-    {List<String> before = const [], List<String> after = const []}) {
+    {List<String> before = const [], List<String> after = const [], LyricClip? clip}) {
   return Navigator.of(context).push(PageRouteBuilder<void>(
     opaque: false,
     transitionDuration: const Duration(milliseconds: 280),
-    pageBuilder: (_, _, _) => LyricCardScreen(track: track, lines: lines, before: before, after: after),
+    pageBuilder: (_, _, _) => LyricCardScreen(track: track, lines: lines, before: before, after: after, clip: clip),
     transitionsBuilder: (_, a, _, child) => FadeTransition(
       opacity: a,
       child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
@@ -51,11 +62,12 @@ const _looks = [
 ];
 
 class LyricCardScreen extends StatefulWidget {
-  const LyricCardScreen({super.key, required this.track, required this.lines, this.before = const [], this.after = const []});
+  const LyricCardScreen({super.key, required this.track, required this.lines, this.before = const [], this.after = const [], this.clip});
   final Track track;
   final List<String> lines;
   final List<String> before;
   final List<String> after;
+  final LyricClip? clip;
 
   @override
   State<LyricCardScreen> createState() => _LyricCardScreenState();
@@ -73,6 +85,79 @@ class _LyricCardScreenState extends State<LyricCardScreen> {
   _Shape _shape = _Shape.story;
   int _look = 0;
   bool _busy = false;
+
+  // Making a video: the card is also drawn without lyrics underneath (the
+  // video's background), and [_progress] runs 0..1.
+  final _bgKey = GlobalKey();
+  final _areaKey = GlobalKey();
+  bool _making = false;
+  double _progress = 0;
+  String _stage = '';
+
+  bool get _canVideo => widget.clip != null && LyricVideoService.supported;
+
+  Future<void> _video() async {
+    final clip = widget.clip;
+    if (clip == null || _making || _busy) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _making = true;
+      _progress = 0;
+      _stage = 'Getting the song';
+    });
+    try {
+      final track = widget.track;
+      final audio = await LyricVideoService.audioFor(track,
+          localFile: songLocalFile(track), onProgress: (p) => mounted ? setState(() => _progress = p * 0.25) : null);
+      if (!mounted) return;
+      setState(() => _stage = 'Making the video');
+      // Let the background card paint before taking its picture.
+      await WidgetsBinding.instance.endOfFrame;
+      await WidgetsBinding.instance.endOfFrame;
+      final bgBox = _bgKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final areaBox = _areaKey.currentContext!.findRenderObject()! as RenderBox;
+      final story = _shape == _Shape.story;
+      final width = 720, height = story ? 1280 : 720;
+      final image = await bgBox.toImage(pixelRatio: width / bgBox.size.width);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      final dir = await getTemporaryDirectory();
+      final bg = File('${dir.path}/lyric-video-bg.png');
+      await bg.writeAsBytes(png!.buffer.asUint8List(), flush: true);
+      final at = areaBox.localToGlobal(Offset.zero, ancestor: bgBox);
+      final size = bgBox.size;
+      final area = Rect.fromLTWH(at.dx / size.width, at.dy / size.height, areaBox.size.width / size.width, areaBox.size.height / size.height);
+
+      // The quote, with the nearby lines (when shown) above and below.
+      final from = _nearby ? (clip.first - 2).clamp(0, clip.all.length - 1) : clip.first;
+      final to = _nearby ? (clip.last + 2).clamp(0, clip.all.length - 1) : clip.last;
+      final (start, end) = LyricVideoService.span(clip.all, clip.first, clip.last);
+      // The line after the quote decides when its last line ends.
+      final until = (to + 1).clamp(0, clip.all.length - 1);
+      final path = await LyricVideoService.make(
+        title: track.title,
+        lines: clip.all.sublist(from, until + 1),
+        focusFirst: clip.first - from,
+        focusLast: clip.last - from,
+        start: start,
+        end: end,
+        background: bg.path,
+        audio: audio,
+        width: width,
+        height: height,
+        area: area,
+        onProgress: (p) => mounted ? setState(() => _progress = 0.25 + p * 0.75) : null,
+      );
+      if (!mounted) return;
+      setState(() => _stage = 'Opening sharing');
+      final ok = await _files.invokeMethod<bool>('share', {'path': path, 'mime': 'video/mp4'}) ?? false;
+      if (!ok && mounted) showToast(context, 'Could not open sharing', icon: IconsaxPlusBroken.danger);
+      if (audio == null && mounted) showToast(context, 'Made without sound: the song could not be fetched', icon: IconsaxPlusBroken.volume_slash);
+    } catch (e) {
+      if (mounted) showToast(context, 'Could not make the video. Try again.', icon: IconsaxPlusBroken.danger);
+    } finally {
+      if (mounted) setState(() => _making = false);
+    }
+  }
   bool _nearby = true;
 
   bool get _hasNearby => widget.before.isNotEmpty || widget.after.isNotEmpty;
@@ -156,17 +241,33 @@ class _LyricCardScreenState extends State<LyricCardScreen> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(18),
-                        child: RepaintBoundary(
-                          key: _boundary,
-                          child: _Card(
-                            track: widget.track,
-                            lines: widget.lines,
-                            before: _nearby ? widget.before : const [],
-                            after: _nearby ? widget.after : const [],
-                            look: _looks[_look],
-                            story: _shape == _Shape.story,
+                        child: Stack(fit: StackFit.expand, children: [
+                          if (_making)
+                            RepaintBoundary(
+                              key: _bgKey,
+                              child: _Card(
+                                track: widget.track,
+                                lines: const [],
+                                before: const [],
+                                after: const [],
+                                look: _looks[_look],
+                                story: _shape == _Shape.story,
+                                areaKey: _areaKey,
+                              ),
+                            ),
+                          RepaintBoundary(
+                            key: _boundary,
+                            child: _Card(
+                              track: widget.track,
+                              lines: widget.lines,
+                              before: _nearby ? widget.before : const [],
+                              after: _nearby ? widget.after : const [],
+                              look: _looks[_look],
+                              story: _shape == _Shape.story,
+                            ),
                           ),
-                        ),
+                          if (_making) _MakingOverlay(stage: _stage, progress: _progress),
+                        ]),
                       ),
                     ),
                   ),
@@ -197,17 +298,28 @@ class _LyricCardScreenState extends State<LyricCardScreen> {
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
             child: Row(children: [
               Expanded(
-                child: _Action(icon: IconsaxPlusBroken.copy, label: 'Copy text', onTap: _copyText),
+                child: _Action(icon: IconsaxPlusBroken.copy, label: _canVideo ? 'Copy' : 'Copy text', onTap: _copyText),
               ),
-              const SizedBox(width: 12),
+              if (_canVideo) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: _Action(
+                    icon: IconsaxPlusBold.video_play,
+                    label: _making ? '${(_progress * 100).round()}%' : 'Video',
+                    onTap: _video,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 10),
               Expanded(
                 flex: 2,
                 child: _Action(
                   icon: IconsaxPlusBold.export_3,
-                  label: _busy ? 'Preparing…' : 'Share image',
+                  label: _busy ? 'Preparing…' : (_canVideo ? 'Image' : 'Share image'),
                   filled: true,
                   color: accent,
-                  onTap: _share,
+                  onTap: _making ? () {} : _share,
                 ),
               ),
             ]),
@@ -220,13 +332,16 @@ class _LyricCardScreenState extends State<LyricCardScreen> {
 
 /// The card itself: what ends up in the image.
 class _Card extends StatelessWidget {
-  const _Card({required this.track, required this.lines, required this.before, required this.after, required this.look, required this.story});
+  const _Card({required this.track, required this.lines, required this.before, required this.after, required this.look, required this.story, this.areaKey});
   final Track track;
   final List<String> lines;
   final List<String> before;
   final List<String> after;
   final _Look look;
   final bool story;
+
+  /// Marks the lyrics area (for the video, which draws its own lyrics).
+  final Key? areaKey;
 
   @override
   Widget build(BuildContext context) {
@@ -282,7 +397,11 @@ class _Card extends StatelessWidget {
               ),
             ]),
             SizedBox(height: 4 * u),
-            Expanded(child: _LyricBlock(lines: lines, before: before, after: after, u: u)),
+            Expanded(
+              child: lines.isEmpty
+                  ? SizedBox.expand(key: areaKey)
+                  : _LyricBlock(lines: lines, before: before, after: after, u: u),
+            ),
             SizedBox(height: 4 * u),
             Row(children: [
               Icon(IconsaxPlusBold.music, color: Colors.white.withValues(alpha: 0.8), size: 3.6 * u),
@@ -397,6 +516,41 @@ class _LyricBlock extends StatelessWidget {
         ),
       );
     });
+  }
+}
+
+/// Shown over the card while a video is made.
+class _MakingOverlay extends StatelessWidget {
+  const _MakingOverlay({required this.stage, required this.progress});
+  final String stage;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Colors.black.withValues(alpha: 0.45),
+      child: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+            width: 64,
+            height: 64,
+            child: Stack(alignment: Alignment.center, children: [
+              CircularProgressIndicator(
+                value: progress <= 0 ? null : progress,
+                strokeWidth: 4,
+                color: Colors.white,
+                backgroundColor: Colors.white24,
+              ),
+              Text('${(progress * 100).round()}%', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          Text('$stage…', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+          const SizedBox(height: 4),
+          Text('Lyrics with the song, up to 30 seconds', style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12)),
+        ]),
+      ),
+    );
   }
 }
 
